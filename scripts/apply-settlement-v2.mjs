@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Apply db/round-cron.sql (canonical tick: roulette support + locked cron)
- * and db/settlement-v2.sql (config fixes + merchant retry columns) in ONE
+ * Apply db/tenant-fees-v2.sql (fee model + bet limits), db/round-cron.sql
+ * (canonical tick: roulette, RTP ceiling, GGR fee, locked cron) and
+ * db/settlement-v2.sql (config fixes + merchant retry columns) in ONE
  * transaction, then verify rounds keep advancing.
  *
  *   node scripts/apply-settlement-v2.mjs
@@ -19,10 +20,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 try {
   await client.query('BEGIN');
+  // Transaction-scoped only (safe on the transaction pooler).
+  await client.query("SET LOCAL lock_timeout = '20s'");
+  // Hold the tick lock for the whole migration: pg_cron and the gateway engine
+  // call tick_game_rounds_locked(), which skips (-1) while we hold it — so no
+  // tick runs concurrently with the schema/function changes (no deadlocks).
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('api_games.tick_game_rounds'))");
+  // Schema first (columns/constraints the functions use), then functions, then data.
+  await client.query(fs.readFileSync('db/tenant-fees-v2.sql', 'utf8'));
+  await client.query(fs.readFileSync('db/house-control.sql', 'utf8'));
   await client.query(fs.readFileSync('db/round-cron.sql', 'utf8'));
   await client.query(fs.readFileSync('db/settlement-v2.sql', 'utf8'));
   await client.query('COMMIT');
-  console.log('✔ applied round-cron.sql + settlement-v2.sql');
+  console.log('✔ applied tenant-fees-v2.sql + house-control.sql + round-cron.sql + settlement-v2.sql');
 } catch (e) {
   await client.query('ROLLBACK').catch(() => {});
   console.error('✖ rolled back:', e.message);

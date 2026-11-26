@@ -1,11 +1,15 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { applyWebViewAccessToken } from '@/lib/webview-auth';
 
 /**
- * Thin Next.js shell: WebView auth + full-viewport Phaser mount.
+ * Thin Next.js shell: full-viewport Phaser mount.
  * Ported from SK Live fruit-party-phaser.
+ *
+ * Phaser (whose BootScene draws the splash + loading bar) and the API session
+ * (/boot) start in parallel: the player sees the loader immediately instead of
+ * a blank screen while auth runs, and a slow/failed session never blocks the
+ * game from appearing (MainScene refreshes its HUD on the controller's `ready`).
  */
 export default function FruitPartyPage() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -16,28 +20,28 @@ export default function FruitPartyPage() {
     let controller: { destroy: () => void } | null = null;
 
     const boot = async () => {
-      const params = new URLSearchParams(window.location.search);
-      const token = params.get('token');
-      await applyWebViewAccessToken(token);
-
-      if (destroyed || !hostRef.current) return;
-
       const [{ createFruitPartyGame }, { FruitPartyController }] =
         await Promise.all([
           import('@/lib/fruit-party-phaser/createGame'),
           import('@/lib/fruit-party-phaser/FruitPartyController'),
         ]);
-
       if (destroyed || !hostRef.current) return;
 
       const ctrl = new FruitPartyController();
       controller = ctrl;
-      await ctrl.start();
 
-      if (destroyed || !hostRef.current) {
-        ctrl.destroy();
-        return;
-      }
+      void ctrl
+        .start()
+        .then(() => {
+          if (destroyed) return;
+          void import('@/lib/flutter-bridge').then(({ notifyReady }) =>
+            notifyReady({ game: 'fruit-party' }),
+          );
+        })
+        .catch((e) => {
+          console.error('[fruit-party] session boot failed', e);
+          ctrl.toast('Connection problem — retrying…');
+        });
 
       game = createFruitPartyGame({
         parent: hostRef.current,
@@ -45,7 +49,7 @@ export default function FruitPartyPage() {
       });
     };
 
-    void boot();
+    void boot().catch((e) => console.error('[fruit-party] boot failed', e));
 
     return () => {
       destroyed = true;

@@ -96,7 +96,7 @@ export const GENERATED_WARMUP_GAMES: Record<string, { path: string; assets: read
       "/fruit-party/chips/chip_1k.webp",
       "/fruit-party/chips/chip_50k.webp",
       "/fruit-party/chips/chip_5k.webp",
-      "/fruit-party/chips/coin_gold.webp",
+      "/fruit-party/chips/coin-small.webp",
       "/fruit-party/highlight.webp",
       "/fruit-party/home.webp",
       "/fruit-party/lemon.webp",

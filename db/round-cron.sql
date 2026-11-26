@@ -17,10 +17,14 @@ ALTER TABLE game_rounds
 -- Replace prior signatures so RTP arg is available.
 DROP FUNCTION IF EXISTS public.pick_weighted_option(jsonb);
 DROP FUNCTION IF EXISTS public.pick_weighted_option(jsonb, numeric);
+DROP FUNCTION IF EXISTS public.pick_weighted_option(jsonb, numeric, numeric);
 
 CREATE OR REPLACE FUNCTION public.pick_weighted_option(
   p_options jsonb,
-  p_target_rtp numeric DEFAULT NULL
+  p_target_rtp numeric DEFAULT NULL,
+  -- Hard ceiling on any single option's RTP (fraction). 0.99 = the operator
+  -- keeps at least 1% on every bet type, whatever rtp target is configured.
+  p_max_option_rtp numeric DEFAULT 0.99
 )
 RETURNS text
 LANGUAGE plpgsql
@@ -45,6 +49,7 @@ DECLARE
   t_frac numeric;
   p_fair numeric;
   use_fair boolean := true;
+  b_rtp numeric;
 BEGIN
   IF p_options IS NULL OR jsonb_typeof(p_options) <> 'array' OR jsonb_array_length(p_options) = 0 THEN
     RETURN NULL;
@@ -96,6 +101,30 @@ BEGIN
     IF e_fair > e_bias THEN
       p_fair := ((t_frac * n_opts) - e_bias) / (e_fair - e_bias);
       p_fair := LEAST(GREATEST(p_fair, 0), 1);
+
+      -- Tenant protection: the bias mode lowers average RTP by making LOW
+      -- multipliers win more often, which raises their own RTP (e.g. greedy x5
+      -- reaches 100.6% at target 92, football x2 101.8% at 94 — a player who
+      -- only bets those options beats the house). Keep every single option at
+      -- or below p_max_option_rtp by mixing in enough fair mode. Fair mode pays
+      -- r0 on every option, so this is always satisfiable when r0 <= cap.
+      IF r0 < p_max_option_rtp THEN
+        FOR opt IN SELECT * FROM jsonb_array_elements(p_options)
+        LOOP
+          mult := GREATEST(COALESCE((opt->>'multiplier')::numeric, 1), 0.01);
+          w_bias := (1000.0 / mult) * (m_max / mult);
+          b_rtp := (w_bias / sum_bias) * mult;  -- this option's RTP in bias mode
+          IF b_rtp > p_max_option_rtp THEN
+            p_fair := GREATEST(
+              p_fair,
+              LEAST((b_rtp - p_max_option_rtp) / (b_rtp - r0), 1)
+            );
+          END IF;
+        END LOOP;
+      ELSE
+        p_fair := 1;
+      END IF;
+
       use_fair := random() < p_fair;
     ELSE
       use_fair := true;
@@ -175,6 +204,104 @@ AS $$
   END;
 $$;
 
+-- What this round would pay out if `p_outcome` won (option id, or a number for roulette).
+CREATE OR REPLACE FUNCTION public.round_outcome_payout(
+  p_round_id uuid, p_options jsonb, p_outcome text, p_roulette boolean
+)
+RETURNS numeric
+LANGUAGE sql
+STABLE
+AS $$
+  SELECT COALESCE(SUM(FLOOR(b.amount * public.option_multiplier(p_options, b.bet_option))), 0)
+  FROM game_bets b
+  WHERE b.round_id = p_round_id
+    AND CASE
+          WHEN p_roulette THEN p_outcome ~ '^[0-9]+$'
+               AND public.roulette_option_matches(p_outcome::int, b.bet_option)
+          ELSE b.bet_option = p_outcome
+        END;
+$$;
+
+-- Decide a round's result. Plain odds unless the tenant has house_control on
+-- (see db/house-control.sql): then, while its recent RTP is above the cap,
+-- ~70% of rounds draw from the normal odds until an outcome the tenant doesn't
+-- lose on; while below the floor, ~50% draw until one that pays players back.
+CREATE OR REPLACE FUNCTION public.decide_round_outcome(
+  p_round_id uuid, p_options jsonb, p_rtp numeric, p_roulette boolean, p_tenant_id uuid
+)
+RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+AS $$
+DECLARE
+  v_natural text;
+  v_try text;
+  v_best text;
+  v_best_pay numeric;
+  v_pay numeric;
+  v_stake numeric;
+  v_ctrl boolean;
+  v_cap numeric;
+  v_floor numeric;
+  v_min numeric;
+  v_ws numeric;
+  v_wp numeric;
+  v_rtp_now numeric;
+  v_steer numeric;
+  v_safe text;
+  v_safe_pay numeric;
+  i int;
+BEGIN
+  IF p_roulette THEN
+    v_natural := floor(random() * 37)::int::text;
+  ELSE
+    v_natural := public.pick_weighted_option(p_options, p_rtp);
+    IF v_natural IS NULL THEN RETURN NULL; END IF;
+  END IF;
+  IF p_tenant_id IS NULL THEN RETURN v_natural; END IF;
+
+  SELECT house_control, house_rtp_cap, house_rtp_floor, house_min_window_stake,
+         house_window_stake, house_window_payout, house_steer_pct
+    INTO v_ctrl, v_cap, v_floor, v_min, v_ws, v_wp, v_steer
+  FROM tenants WHERE id = p_tenant_id;
+  IF NOT COALESCE(v_ctrl, false) OR COALESCE(v_ws, 0) <= 0 OR v_ws < COALESCE(v_min, 0) THEN
+    RETURN v_natural;
+  END IF;
+
+  SELECT COALESCE(SUM(amount), 0) INTO v_stake FROM game_bets WHERE round_id = p_round_id;
+  IF v_stake <= 0 THEN RETURN v_natural; END IF;
+
+  v_rtp_now := v_wp / v_ws * 100;
+
+  IF v_rtp_now > v_cap AND random() * 100 < COALESCE(v_steer, 70) THEN
+    -- Tenant above its band. Gentle protection: of the outcomes drawn from the
+    -- odds, take the one that returns the MOST to players while the tenant
+    -- still doesn't lose this round (else the cheapest one).
+    v_try := v_natural;
+    FOR i IN 1..40 LOOP
+      v_pay := public.round_outcome_payout(p_round_id, p_options, v_try, p_roulette);
+      IF v_pay <= v_stake AND (v_safe IS NULL OR v_pay > v_safe_pay) THEN
+        v_safe := v_try; v_safe_pay := v_pay;
+      END IF;
+      IF v_best IS NULL OR v_pay < v_best_pay THEN v_best := v_try; v_best_pay := v_pay; END IF;
+      v_try := CASE WHEN p_roulette THEN floor(random() * 37)::int::text
+                    ELSE public.pick_weighted_option(p_options, p_rtp) END;
+    END LOOP;
+    RETURN COALESCE(v_safe, v_best);
+  ELSIF v_rtp_now < v_floor AND random() * 100 < COALESCE(v_steer, 70) THEN
+    -- Players drained below the band: an outcome that pays them back, from the odds.
+    v_try := v_natural;
+    FOR i IN 1..40 LOOP
+      v_pay := public.round_outcome_payout(p_round_id, p_options, v_try, p_roulette);
+      IF v_pay > v_stake * 0.5 THEN RETURN v_try; END IF;
+      v_try := CASE WHEN p_roulette THEN floor(random() * 37)::int::text
+                    ELSE public.pick_weighted_option(p_options, p_rtp) END;
+    END LOOP;
+  END IF;
+  RETURN v_natural;
+END;
+$$;
+
 -- Round engine tick. Called by pg_cron (via tick_game_rounds_locked) and by the
 -- gateway RoundEngine at exact phase ends.
 --
@@ -205,6 +332,13 @@ DECLARE
   v_roulette boolean;
   v_win boolean;
   v_mult numeric;
+  v_fee_mode text;
+  v_cpu numeric;
+  v_pct numeric;
+  v_net bigint;
+  v_fee_tenant uuid;
+  v_rstake numeric;
+  v_rpay numeric;
 BEGIN
   FOR cfg IN
     SELECT gc.id AS game_id, gc.tenant_id, gc.meta
@@ -228,8 +362,11 @@ BEGIN
       gr.*,
       gc.meta,
       gc.tenant_id AS cfg_tenant,
+      -- Tenant RTP also applies to shared (global) configs via the round's
+      -- tenant; pick_weighted_option caps every option at 99% RTP so no
+      -- target can make a bet type profitable for players.
       CASE
-        WHEN gc.tenant_id IS NULL THEN NULL
+        WHEN COALESCE(gc.tenant_id, gr.tenant_id) IS NULL THEN NULL
         ELSE COALESCE(
           NULLIF((gc.meta->>'rtp')::numeric, 0),
           t.rtp_target,
@@ -238,20 +375,22 @@ BEGIN
       END AS effective_rtp
     FROM game_rounds gr
     JOIN game_configs gc ON gc.id = gr.game_id
-    LEFT JOIN tenants t ON t.id = gc.tenant_id
+    LEFT JOIN tenants t ON t.id = COALESCE(gc.tenant_id, gr.tenant_id)
     WHERE gr.status = 'betting'
       AND gr.betting_ends_at IS NOT NULL
       AND gr.betting_ends_at <= now()
     FOR UPDATE OF gr SKIP LOCKED
   LOOP
-    IF COALESCE(rnd.meta->>'kind', '') = 'roulette' THEN
-      winner := floor(random() * 37)::int::text;
-    ELSE
-      v_rtp := rnd.effective_rtp;
-      winner := public.pick_weighted_option(rnd.meta->'options', v_rtp);
-      IF winner IS NULL THEN
-        winner := 'bmw';
-      END IF;
+    v_rtp := rnd.effective_rtp;
+    winner := public.decide_round_outcome(
+      rnd.id,
+      rnd.meta->'options',
+      v_rtp,
+      COALESCE(rnd.meta->>'kind', '') = 'roulette',
+      COALESCE(rnd.tenant_id, rnd.cfg_tenant)
+    );
+    IF winner IS NULL THEN
+      winner := 'bmw';
     END IF;
     spin_secs := COALESCE((rnd.meta->>'spinning_seconds')::int, 12);
 
@@ -323,13 +462,15 @@ BEGIN
              WHERE tl.kind = 'loss_fee' AND tl.ref_bet_id = bet.id
            )
         THEN
-          SELECT coin_to_usdt_rate, usdt_balance
-            INTO v_rate, v_bal
+          SELECT coin_to_usdt_rate, usdt_balance, fee_mode
+            INTO v_rate, v_bal, v_fee_mode
           FROM tenants
           WHERE id = bet.tenant_id
           FOR UPDATE;
 
-          IF FOUND AND COALESCE(v_rate, 0) > 0 AND bet.amount > 0 THEN
+          -- Legacy per-losing-bet fee ('ggr' tenants are billed per round below).
+          IF FOUND AND COALESCE(v_fee_mode, 'loss') = 'loss'
+             AND COALESCE(v_rate, 0) > 0 AND bet.amount > 0 THEN
             v_fee := (bet.amount::numeric) * v_rate;
             v_charge := LEAST(v_fee, GREATEST(v_bal, 0));
             v_new_bal := GREATEST(v_bal - v_charge, 0);
@@ -356,6 +497,63 @@ BEGIN
         END IF;
       END IF;
     END LOOP;
+
+    -- Tenant's recent RTP for house control (decayed over ~2,000 bet rounds).
+    v_fee_tenant := COALESCE(rnd.tenant_id, rnd.cfg_tenant);
+    IF v_fee_tenant IS NOT NULL THEN
+      SELECT COALESCE(SUM(amount), 0), COALESCE(SUM(payout_amount), 0)
+        INTO v_rstake, v_rpay
+      FROM game_bets WHERE round_id = rnd.id;
+      IF v_rstake > 0 THEN
+        UPDATE tenants
+        SET house_window_stake = house_window_stake * 0.9995 + v_rstake,
+            house_window_payout = house_window_payout * 0.9995 + v_rpay
+        WHERE id = v_fee_tenant;
+      END IF;
+    END IF;
+
+    -- GGR fee: share of what the tenant actually earned on this round.
+    IF v_fee_tenant IS NOT NULL THEN
+      SELECT fee_mode, coins_per_usd, ggr_fee_pct, usdt_balance
+        INTO v_fee_mode, v_cpu, v_pct, v_bal
+      FROM tenants
+      WHERE id = v_fee_tenant
+      FOR UPDATE;
+
+      IF FOUND AND v_fee_mode = 'ggr'
+         AND COALESCE(v_cpu, 0) > 0 AND COALESCE(v_pct, 0) > 0
+         AND NOT EXISTS (
+           SELECT 1 FROM tenant_ledger tl
+           WHERE tl.kind = 'ggr_fee' AND tl.ref_round_id = rnd.id
+         )
+      THEN
+        SELECT COALESCE(SUM(amount), 0) - COALESCE(SUM(payout_amount), 0)
+          INTO v_net
+        FROM game_bets
+        WHERE round_id = rnd.id;
+
+        IF v_net > 0 THEN
+          v_fee := round((v_net::numeric / v_cpu) * (v_pct / 100.0), 8);
+          v_charge := LEAST(v_fee, GREATEST(v_bal, 0));
+          v_new_bal := GREATEST(v_bal - v_charge, 0);
+
+          UPDATE tenants
+          SET usdt_balance = v_new_bal,
+              status = CASE WHEN v_charge < v_fee THEN 'suspended' ELSE status END
+          WHERE id = v_fee_tenant;
+
+          IF v_charge > 0 THEN
+            INSERT INTO tenant_ledger (
+              tenant_id, kind, amount_usdt, balance_after, ref_bet_id, ref_round_id, note
+            )
+            VALUES (
+              v_fee_tenant, 'ggr_fee', -v_charge, v_new_bal, NULL, rnd.id,
+              'round GGR ' || v_net || ' coins × ' || v_pct || '% @ ' || v_cpu || ' coins/USD'
+            );
+          END IF;
+        END IF;
+      END IF;
+    END IF;
 
     UPDATE game_rounds
     SET status = 'finished',

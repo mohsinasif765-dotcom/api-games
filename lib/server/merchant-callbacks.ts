@@ -22,6 +22,12 @@ export type TenantCallbackConfig = {
   cb_app_id: string | null;
   cb_app_key: string | null;
   cb_timeout_ms: number;
+  /** Max coins in one bet (null = unlimited). Absent on old cached rows. */
+  max_bet?: string | number | null;
+  /** Max coins one player may stake in one round (null = unlimited). */
+  max_round_stake?: string | number | null;
+  /** Max coins one option may pay out in one round, across all players. */
+  max_option_exposure?: string | number | null;
 };
 
 export type MerchantUserInfo = {
@@ -58,7 +64,8 @@ export async function loadTenantBilling(
     `SELECT
        id, slug, status, usdt_balance, coin_to_usdt_rate, wallet_mode,
        cb_user_info_url, cb_change_balance_url, cb_get_sstoken_url, cb_update_sstoken_url,
-       cb_app_id, cb_app_key, cb_timeout_ms
+       cb_app_id, cb_app_key, cb_timeout_ms, max_bet, max_round_stake,
+       max_option_exposure
      FROM tenants WHERE id = $1 LIMIT 1`,
     [tenantId],
   );

@@ -1,5 +1,10 @@
 import { supabase } from '@/lib/supabase';
 import { placeBetUnified } from '@/lib/placeBet';
+import {
+  bootstrapPlayerSession,
+  usingApiKeyAuth,
+} from '@/lib/bootstrapPlayerSession';
+import { fetchGameRound, fetchTodayStats } from '@/lib/game-api-client';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
 import {
   GameLiveSnapshot,
@@ -166,6 +171,65 @@ export class FruitPartyController {
   }
 
   async start() {
+    let round: GameRound | null = null;
+
+    // Gateway (API key) session — how every tenant WebView opens the game.
+    const session = await bootstrapPlayerSession(GAME_SLUG);
+    if (session.apiKey && session.playerId) {
+      this.userId = session.playerId;
+      this.balance = session.balance;
+      this.emit('balance', this.balance);
+      this.gameId = session.gameId;
+      if (session.round?.id) {
+        round = session.round as unknown as GameRound;
+        this.currentRound = round;
+        if (session.serverNow) {
+          const serverMs = new Date(session.serverNow).getTime();
+          if (Number.isFinite(serverMs)) this.skewMs = Date.now() - serverMs;
+        }
+        this.seedClockFromRound(round);
+      }
+      if (this.userId && this.gameId) await this.refreshProfit();
+    } else {
+      round = await this.startLegacySupabase();
+    }
+
+    // Supabase realtime only exists for the legacy (non API-key) path.
+    if (!usingApiKeyAuth()) {
+      this.subscribeBalance();
+      this.subscribeBets();
+    }
+    this.connectSocket();
+    this.startRoundFallback();
+    this.startCountdownLoop();
+    this.pingTimer = setInterval(() => {
+      this.pingMs = 8 + Math.floor(Math.random() * 25);
+      this.emit('ping', this.pingMs);
+    }, 4000);
+
+    this.loadGraceTimer = setTimeout(() => {
+      this.pageJustLoaded = false;
+      // If we loaded mid-spin, play the spin once grace ends
+      const r = this.currentRound;
+      if (r?.status === 'spinning' && r.winner_result && r.id) {
+        this.triggerSpin(r.winner_result, r.id);
+      }
+    }, 1500);
+
+    this.emit('ready', {
+      userId: this.userId,
+      gameId: this.gameId,
+      balance: this.balance,
+      maxBet: this.maxBet,
+      history: [...this.history],
+      todayProfit: this.todayProfit,
+      round,
+    });
+  }
+
+  /** Legacy path (Supabase session, no API key). */
+  private async startLegacySupabase(): Promise<GameRound | null> {
+    let round: GameRound | null = null;
     const searchParams = new URLSearchParams(window.location.search);
     const token = searchParams.get('token');
     let user = await applyWebViewAccessToken(token);
@@ -186,7 +250,6 @@ export class FruitPartyController {
       .eq('slug', GAME_SLUG)
       .single();
 
-    let round: GameRound | null = null;
     if (configData) {
       this.gameId = configData.id;
       if (configData.max_bet) this.maxBet = configData.max_bet;
@@ -223,34 +286,7 @@ export class FruitPartyController {
       }
     }
 
-    this.subscribeBalance();
-    this.subscribeBets();
-    this.connectSocket();
-    this.startRoundFallback();
-    this.startCountdownLoop();
-    this.pingTimer = setInterval(() => {
-      this.pingMs = 8 + Math.floor(Math.random() * 25);
-      this.emit('ping', this.pingMs);
-    }, 4000);
-
-    this.loadGraceTimer = setTimeout(() => {
-      this.pageJustLoaded = false;
-      // If we loaded mid-spin, play the spin once grace ends
-      const r = this.currentRound;
-      if (r?.status === 'spinning' && r.winner_result && r.id) {
-        this.triggerSpin(r.winner_result, r.id);
-      }
-    }, 1500);
-
-    this.emit('ready', {
-      userId: this.userId,
-      gameId: this.gameId,
-      balance: this.balance,
-      maxBet: this.maxBet,
-      history: [...this.history],
-      todayProfit: this.todayProfit,
-      round,
-    });
+    return round;
   }
 
   destroy() {
@@ -518,6 +554,15 @@ export class FruitPartyController {
 
   private async refreshProfit() {
     if (!this.userId || !this.gameId) return;
+    if (usingApiKeyAuth()) {
+      // Gateway bets are keyed by player_id (the Supabase query never matched).
+      const res = await fetchTodayStats(GAME_SLUG);
+      if (res.ok && !this.destroyed) {
+        this.todayProfit = res.data.win - res.data.bet;
+        this.emit('profit', this.todayProfit);
+      }
+      return;
+    }
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const { data } = await supabase
@@ -677,6 +722,9 @@ export class FruitPartyController {
       void this.pollRoundFromDb();
     }, 900);
 
+    // API-key WebViews can't use Supabase realtime (RLS) — socket + poll only.
+    if (usingApiKeyAuth()) return;
+
     this.roundsChannel = supabase
       .channel(`fruit_party_phaser_rounds_${this.gameId}`)
       .on(
@@ -700,6 +748,16 @@ export class FruitPartyController {
 
   private async pollRoundFromDb() {
     if (!this.gameId || this.destroyed) return;
+    if (usingApiKeyAuth()) {
+      const res = await fetchGameRound(GAME_SLUG, 5000);
+      if (!res.ok || !res.data.round || this.destroyed) return;
+      if (res.data.server_now) {
+        const serverMs = new Date(res.data.server_now).getTime();
+        if (Number.isFinite(serverMs)) this.skewMs = Date.now() - serverMs;
+      }
+      this.applyLiveRound(res.data.round as unknown as GameRound, false);
+      return;
+    }
     const { data } = await supabase
       .from('game_rounds')
       .select(
@@ -884,18 +942,13 @@ export class FruitPartyController {
           multiplier: winningItem?.multiplier || 1,
           betAmount: userBetOnWinner,
         });
-        this.balance += winCoins;
+        // Late reveal (next round already open) → the fetched balance already
+        // includes this payout; adding it again would double it.
+        if (this.currentRound?.id === roundId) this.balance += winCoins;
         this.emit('balance', this.balance);
-        const uid = this.userId;
-        if (uid) {
-          window.setTimeout(() => {
-            void fetchUserCoins(uid).then((coins) => {
-              if (coins == null || this.destroyed) return;
-              this.balance = coins;
-              this.emit('balance', this.balance);
-            });
-          }, 700);
-        }
+        // The server pays this win when the spinning phase ends (just after
+        // this reveal); the next betting phase re-syncs the balance. Fetching
+        // now would return the pre-settlement balance and take the win away.
       }
 
       this.emit('spinComplete', {

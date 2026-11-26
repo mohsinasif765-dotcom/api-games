@@ -65,6 +65,18 @@ export async function placeBet(input: PlaceBetInput) {
     );
   }
 
+  // Tenant bet limits (checked before any merchant debit).
+  const maxBet = Number(tenant.max_bet ?? 0);
+  if (maxBet > 0 && amount > maxBet) {
+    throw apiError(
+      `Max bet is ${maxBet.toLocaleString('en-US')} coins`,
+      400,
+      ApiErrorCode.BET_LIMIT_EXCEEDED,
+    );
+  }
+  const maxRoundStake = Number(tenant.max_round_stake ?? 0);
+  const maxOptionExposure = Number(tenant.max_option_exposure ?? 0);
+
   const merchantMode = tenant.wallet_mode === 'merchant_callback';
   const externalId = input.auth.player.external_id?.trim();
   if (merchantMode && !externalId) {
@@ -105,8 +117,11 @@ export async function placeBet(input: PlaceBetInput) {
   try {
     await client.query('BEGIN');
 
-    const configRes = await client.query<{ id: string }>(
-      `SELECT id FROM game_configs
+    const configRes = await client.query<{
+      id: string;
+      meta: { options?: Array<{ id: string; multiplier?: number | string }> } | null;
+    }>(
+      `SELECT id, meta FROM game_configs
        WHERE slug = $1
          AND status = 'active'
          AND (tenant_id = $2 OR tenant_id IS NULL)
@@ -168,6 +183,51 @@ export async function placeBet(input: PlaceBetInput) {
       `SELECT coins FROM players WHERE id = $1 FOR UPDATE`,
       [input.auth.player.id],
     );
+
+    // Per-round exposure: what this option would owe if it wins, across ALL
+    // players (the round row is locked above, so concurrent bets serialize).
+    if (maxOptionExposure > 0) {
+      const option = input.option.trim();
+      const mult = Number(
+        configRes.rows[0]?.meta?.options?.find((o) => o.id === option)?.multiplier ?? 1,
+      );
+      const onOption = await client.query<{ total: string | number }>(
+        `SELECT COALESCE(SUM(amount), 0) AS total
+         FROM game_bets WHERE round_id = $1 AND bet_option = $2`,
+        [roundId, option],
+      );
+      const owed = (Number(onOption.rows[0]?.total ?? 0) + amount) * mult;
+      if (owed > maxOptionExposure) {
+        const room = Math.max(
+          0,
+          Math.floor(maxOptionExposure / mult) - Number(onOption.rows[0]?.total ?? 0),
+        );
+        throw apiError(
+          room > 0
+            ? `Limit reached on this option — max ${room.toLocaleString('en-US')} more coins this round`
+            : 'Limit reached on this option this round',
+          400,
+          ApiErrorCode.BET_LIMIT_EXCEEDED,
+        );
+      }
+    }
+
+    // Per-round stake limit (player row is locked → concurrent bets serialize).
+    // A rejection here rolls back and reverses the merchant debit (catch below).
+    if (maxRoundStake > 0) {
+      const staked = await client.query<{ total: string | number }>(
+        `SELECT COALESCE(SUM(amount), 0) AS total
+         FROM game_bets WHERE round_id = $1 AND player_id = $2`,
+        [roundId, input.auth.player.id],
+      );
+      if (Number(staked.rows[0]?.total ?? 0) + amount > maxRoundStake) {
+        throw apiError(
+          `Max ${maxRoundStake.toLocaleString('en-US')} coins per round`,
+          400,
+          ApiErrorCode.BET_LIMIT_EXCEEDED,
+        );
+      }
+    }
 
     if (merchantMode) {
       // Merchant balance after the debit, plus wins it hasn't been credited yet.

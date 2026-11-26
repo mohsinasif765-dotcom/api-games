@@ -37,7 +37,7 @@ export class BootScene extends Phaser.Scene {
     this.load.image('splash', '/fruit-party/splash.jpg');
     this.load.image('bg_mage', '/fruit-party/bg-mage.webp');
     this.load.image('frame', '/fruit-party/partymain-frame.webp');
-    this.load.image('chip_gold', '/fruit-party/chips/coin_gold.webp');
+    this.load.image('chip_gold', '/fruit-party/chips/coin-small.webp');
     this.load.image('cell_box1', '/fruit-party/box1.webp');
     this.load.image('cell_box2', '/fruit-party/box2.webp');
     this.load.image('timer_box', '/fruit-party/timer-box.webp');
