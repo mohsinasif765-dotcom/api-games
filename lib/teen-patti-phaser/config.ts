@@ -2,7 +2,10 @@ import {
   dealHandsForPanels,
   type PlayingCard,
 } from './cards/deck';
-import { handRankLabel as evalHandRankLabel } from './cards/handEvaluator';
+import {
+  compareHands,
+  handRankLabel as evalHandRankLabel,
+} from './cards/handEvaluator';
 
 export type { PlayingCard } from './cards/deck';
 export {
@@ -34,6 +37,15 @@ export {
   type RoundAnimSnapshot,
 } from './RoundAnimationController';
 
+/**
+ * Coins paid for `amount` on a winning option — same as the server's
+ * FLOOR(amount × multiplier) (round-cron.sql). Rounded first so float noise
+ * (e.g. 2.85 × 1000) can never floor one coin short.
+ */
+export function payoutFor(amount: number, multiplier: number): number {
+  return Math.floor(Math.round(amount * multiplier * 1e6) / 1e6);
+}
+
 export type PartyOption = {
   id: string;
   name: string;
@@ -41,49 +53,42 @@ export type PartyOption = {
   panelTitle: string;
   dessertImage: string;
   multiplier: number;
-  image: string;
-  textureKey: string;
 };
 
 /**
- * Three betting parties — IDs must match server game_configs.meta.options
- * (andar / bahar / tie). Desserts keep the video reference look.
+ * Three betting parties — IDs and multipliers must match server
+ * game_configs.meta.options (andar / bahar / tie). Three equally likely
+ * options at 2.85× = 95% RTP (3× would be 100%: no house edge at all). Desserts keep the video reference look.
  */
 export const BET_OPTIONS: PartyOption[] = [
   {
     id: 'andar',
     name: 'Andar',
     panelTitle: 'ICE CREAM',
-    dessertImage: '/teen-patti/chocolate_ice_cream.webp?v=2',
-    multiplier: 3,
-    image: '/teen-patti/flag-wolf.webp',
-    textureKey: 'flag_andar',
+    dessertImage: '/teen-patti/chocolate_ice_cream.webp?v=3',
+    multiplier: 2.85,
   },
   {
     id: 'bahar',
     name: 'Bahar',
     panelTitle: 'COFFEE',
-    dessertImage: '/teen-patti/coffee_cup.webp?v=2',
-    multiplier: 3,
-    image: '/teen-patti/flag-lions.webp',
-    textureKey: 'flag_bahar',
+    dessertImage: '/teen-patti/coffee_cup.webp?v=3',
+    multiplier: 2.85,
   },
   {
     id: 'tie',
     name: 'Tie',
     panelTitle: 'CAKE',
-    dessertImage: '/teen-patti/strawberry_cake.webp?v=2',
-    multiplier: 3,
-    image: '/teen-patti/flag-fish.webp',
-    textureKey: 'flag_tie',
+    dessertImage: '/teen-patti/strawberry_cake.webp?v=3',
+    multiplier: 2.85,
   },
 ];
 
 export const CHIPS = [
-  { amount: 1000, image: '/teen-patti/1k.webp?v=1', label: '1K' },
-  { amount: 5000, image: '/teen-patti/5k.webp?v=1', label: '5K' },
-  { amount: 10000, image: '/teen-patti/10k.webp?v=1', label: '10K' },
-  { amount: 50000, image: '/teen-patti/50k.webp?v=1', label: '50K' },
+  { amount: 1000, image: '/teen-patti/1k.webp?v=2', label: '1K' },
+  { amount: 5000, image: '/teen-patti/5k.webp?v=2', label: '5K' },
+  { amount: 10000, image: '/teen-patti/10k.webp?v=2', label: '10K' },
+  { amount: 50000, image: '/teen-patti/50k.webp?v=2', label: '50K' },
 ] as const;
 
 export type ChipItem = (typeof CHIPS)[number];
@@ -92,7 +97,7 @@ export type ChipItem = (typeof CHIPS)[number];
 export function chipSrcForAmount(amount: number): string {
   const exact = CHIPS.find((c) => c.amount === amount);
   if (exact) return exact.image;
-  let best = CHIPS[0];
+  let best: ChipItem = CHIPS[0];
   for (const c of CHIPS) {
     if (Math.abs(c.amount - amount) < Math.abs(best.amount - amount)) {
       best = c;
@@ -191,15 +196,28 @@ export function handRankLabel(cards: PlayingCard[]): string {
 }
 
 /**
- * Deterministic face cards for UI reveal (same round → same cards).
- * Nine unique cards; no winner force-pair or client outcome bias.
+ * Deterministic face cards for the reveal (same round → same cards).
+ *
+ * The server decides the winner (and pays it); cards are presentation. Nine
+ * unique cards are dealt from the round seed, then the strongest hand is
+ * seated on the server's winning panel, so the gold frame never lands on a
+ * weaker hand than a losing panel shows. Without a winner (still betting,
+ * faces down) the plain seeded deal is returned.
  */
 export function dealPartyHands(
   roundId: string,
-  _winnerId?: string,
+  winnerId?: string | null,
 ): Record<string, PlayingCard[]> {
-  return dealHandsForPanels(
-    BET_OPTIONS.map((o) => o.id),
-    roundId,
-  );
+  const ids = BET_OPTIONS.map((o) => o.id);
+  const hands = dealHandsForPanels(ids, roundId);
+  const target = winnerId ? resolveWinnerOptionId(winnerId) : null;
+  if (!target || !hands[target]) return hands;
+  let best = ids[0];
+  for (const id of ids) {
+    if (compareHands(hands[id], hands[best]) > 0) best = id;
+  }
+  if (best !== target) {
+    [hands[best], hands[target]] = [hands[target], hands[best]];
+  }
+  return hands;
 }

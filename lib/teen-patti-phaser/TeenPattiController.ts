@@ -1,4 +1,5 @@
-import { supabase } from '@/lib/supabase';
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import { getSupabase } from '@/lib/supabaseLazy';
 import { getBetsInFlight, placeBetUnified } from '@/lib/placeBet';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
 import {
@@ -28,6 +29,7 @@ import {
   chipSrcForAmount,
   expandAmountToChipDenoms,
   optionById,
+  payoutFor,
   resolveWinnerOptionId,
   settlementAtMs,
 } from './config';
@@ -112,6 +114,17 @@ export type ControllerEvents = {
   loadProgress: number;
 };
 
+/** Resolve `p`, or `fallback` after `ms` — a slow read must not stall the reveal. */
+function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(fallback), ms);
+    p.then(
+      (v) => { clearTimeout(t); resolve(v); },
+      () => { clearTimeout(t); resolve(fallback); },
+    );
+  });
+}
+
 function phaseKey(snap: GameLiveSnapshot) {
   return [
     snap.round_id || '',
@@ -185,8 +198,13 @@ export class TeenPattiController {
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private roundPollTimer: ReturnType<typeof setInterval> | null = null;
   private betsPollTimer: ReturnType<typeof setInterval> | null = null;
-  private balanceChannel: ReturnType<typeof supabase.channel> | null = null;
-  private roundsChannel: ReturnType<typeof supabase.channel> | null = null;
+  private balanceChannel: RealtimeChannel | null = null;
+  private roundsChannel: RealtimeChannel | null = null;
+  /** Seat names/avatars by player id (avoids re-querying every bets poll). */
+  private seatCache = new Map<
+    string,
+    { username: string | null; avatar_url: string | null; coins: number; at: number }
+  >();
   private socketCleanup: (() => void) | null = null;
 
   private emitOptionPots() {
@@ -291,6 +309,7 @@ export class TeenPattiController {
     } else {
       let user = await applyWebViewAccessToken(token);
       if (!user) {
+        const supabase = await getSupabase();
         const {
           data: { user: existing },
         } = await supabase.auth.getUser();
@@ -318,6 +337,7 @@ export class TeenPattiController {
         this.applyLiveRound(round, true);
       }
     } else {
+      const supabase = await getSupabase();
       const { data: configData } = await supabase
         .from('game_configs')
         .select('id')
@@ -359,7 +379,7 @@ export class TeenPattiController {
       }
     }
 
-    if (!this.tenantPlayer) this.subscribeBalance();
+    if (!this.tenantPlayer) void this.subscribeBalance();
     this.connectSocket();
     this.startRoundFallback();
     this.startCountdownLoop();
@@ -404,13 +424,13 @@ export class TeenPattiController {
     this.betsPollTimer = null;
     this.socketCleanup?.();
     this.socketCleanup = null;
-    if (this.balanceChannel) {
-      void supabase.removeChannel(this.balanceChannel);
-      this.balanceChannel = null;
-    }
-    if (this.roundsChannel) {
-      void supabase.removeChannel(this.roundsChannel);
-      this.roundsChannel = null;
+    const channels = [this.balanceChannel, this.roundsChannel].filter(
+      (c): c is RealtimeChannel => !!c,
+    );
+    this.balanceChannel = null;
+    this.roundsChannel = null;
+    if (channels.length) {
+      void getSupabase().then((sb) => channels.forEach((c) => void sb.removeChannel(c)));
     }
     if (this.bgmAudio) {
       try {
@@ -438,7 +458,7 @@ export class TeenPattiController {
     if (typeof Audio === 'undefined') return;
     if (this.bgmAudio) return;
     // ?v= busts browsers that cached the previous near-silent extract.
-    const a = new Audio('/teen-patti/sounds/bgm.mp3?v=3');
+    const a = new Audio('/teen-patti/sounds/bgm.mp3?v=4');
     a.loop = true;
     a.preload = 'auto';
     a.volume = 0.45;
@@ -671,10 +691,12 @@ export class TeenPattiController {
 
   private clampBalance(next: number): number {
     let v = next;
-    if (this.balanceFloor != null) v = Math.max(v, this.balanceFloor);
     if (this.balanceCap != null && this.stakedTotal() > 0) {
       v = Math.min(v, this.balanceCap);
     }
+    // Floor last: after a local win credit the balance must never dip back
+    // (the cap is the pre-win post-debit wallet; the floor includes the win).
+    if (this.balanceFloor != null) v = Math.max(v, this.balanceFloor);
     return v;
   }
 
@@ -719,6 +741,19 @@ export class TeenPattiController {
     }
     if (this.isBettingWindowLocked()) return false;
     if (this.balance < amount) return false;
+    if (this.betRoundId !== round.id) {
+      // First bet of a new round while the previous reveal is still on screen
+      // (its betting-phase reset is deferred): the previous stakes live on in
+      // spinBetsSnapshot for that reveal — start this round's table clean so
+      // the deferred reset can tell the two rounds apart.
+      if (Object.keys(this.currentBets).length > 0) {
+        this.lastPlacedBets = { ...this.currentBets };
+      }
+      this.currentBets = {};
+      this.allBets = {};
+      this.tableChips = {};
+      this.liveBettors = [];
+    }
     this.betRoundId = round.id;
 
     if (wouldExceedOptionCap(this.currentBets, optionId, BET_OPTIONS.length)) {
@@ -886,11 +921,11 @@ export class TeenPattiController {
   private startBetsPoll() {
     if (this.betsPollTimer) clearInterval(this.betsPollTimer);
     this.betsPollTimer = setInterval(() => {
-      if (this.destroyed) return;
+      if (this.destroyed || document.hidden) return;
       const round = this.currentRound;
       if (!round?.id || round.status !== 'betting') return;
       void this.hydrateRoundBets(round.id);
-    }, 1200);
+    }, 2000);
   }
 
   private async hydrateRoundBets(roundId: string) {
@@ -905,6 +940,7 @@ export class TeenPattiController {
       amount: number | string | null;
     };
     let rows: BetRow[] | null = null;
+    const supabase = await getSupabase();
     {
       const byPlayer = await supabase
         .from('game_bets')
@@ -1046,40 +1082,8 @@ export class TeenPattiController {
       return;
     }
 
-    const { data: users } = await supabase
-      .from('users')
-      .select('id, username, avatar_url, coins')
-      .in('id', userIds);
+    const userMap = await this.loadSeats(userIds);
     if (this.destroyed) return;
-
-    const userMap = new Map(
-      (users || []).map((u) => [
-        u.id as string,
-        {
-          username: u.username as string | null,
-          avatar_url: u.avatar_url as string | null,
-          coins: Number(u.coins) || 0,
-        },
-      ]),
-    );
-
-    // Also try players table for tenant avatars when users miss.
-    if (userMap.size < userIds.length) {
-      const missing = userIds.filter((id) => !userMap.has(id));
-      if (missing.length) {
-        const { data: players } = await supabase
-          .from('players')
-          .select('id, username, avatar_url, coins')
-          .in('id', missing);
-        for (const p of players || []) {
-          userMap.set(p.id as string, {
-            username: (p.username as string | null) ?? null,
-            avatar_url: (p.avatar_url as string | null) ?? null,
-            coins: Number(p.coins) || 0,
-          });
-        }
-      }
-    }
 
     const ordered = [...betByUser.entries()].sort((a, b) => b[1] - a[1]);
     this.liveBettors = ordered.slice(0, 8).map(([userId, total]) => {
@@ -1100,8 +1104,12 @@ export class TeenPattiController {
 
   private async refreshProfit() {
     if (!this.userId || !this.gameId) return;
+    // Gateway bets are keyed by player_id (this legacy query uses user_id) and
+    // this HUD has no Today field — skip the request for tenant players.
+    if (usingApiKeyAuth() || this.tenantPlayer) return;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    const supabase = await getSupabase();
     const { data } = await supabase
       .from('game_bets')
       .select('amount, payout_amount, game_rounds!inner(game_id)')
@@ -1158,8 +1166,10 @@ export class TeenPattiController {
     }, 250);
   }
 
-  private subscribeBalance() {
+  private async subscribeBalance() {
     if (!this.userId) return;
+    const supabase = await getSupabase();
+    if (this.destroyed) return;
     this.balanceChannel = supabase
       .channel(`teen_patti_phaser_user_${this.userId}`)
       .on(
@@ -1237,11 +1247,19 @@ export class TeenPattiController {
     // Always poll — socket can be "connected" but miss teen_patti phase
     // fan-out (or publish stale/empty). DB is source of truth for status.
     this.roundPollTimer = setInterval(() => {
-      if (this.destroyed) return;
+      if (this.destroyed || document.hidden) return;
+      // Socket rooms are per config+tenant, so while it is connected this poll
+      // is only a safety net (phase edges still poll: countdown ≤2s, stuck
+      // spin, new round id from socket).
+      if (this.socketConnected && Date.now() - this.lastDbPollAt < 5000) return;
       void this.pollRoundFromDb();
     }, 1200);
 
-    this.roundsChannel = supabase
+    // Supabase realtime is the legacy (no API key) path only.
+    if (usingApiKeyAuth() || this.tenantPlayer) return;
+    void getSupabase().then((supabase) => {
+      if (this.destroyed) return;
+      this.roundsChannel = supabase
       .channel(`teen_patti_phaser_rounds_${this.gameId}`)
       .on(
         'postgres_changes',
@@ -1259,6 +1277,7 @@ export class TeenPattiController {
         },
       )
       .subscribe();
+    });
   }
 
   private async pollRoundFromDb() {
@@ -1284,6 +1303,7 @@ export class TeenPattiController {
     }
 
     if (!this.gameId) return;
+    const supabase = await getSupabase();
     const { data, error } = await supabase
       .from('game_rounds')
       .select(
@@ -1355,7 +1375,8 @@ export class TeenPattiController {
       {
         ...round,
         status: round.status ?? null,
-        game_id: this.gameId || round.game_id || null,
+        // Socket snapshots carry no game_id; keep the config we resolved.
+        game_id: this.gameId || this.currentRound?.game_id || null,
       },
       force,
       key,
@@ -1460,7 +1481,7 @@ export class TeenPattiController {
     const payout = Number(row.payout_amount);
     if (row.is_win && Number.isFinite(payout) && payout > 0) return payout;
     if (row.bet_option === winnerId) {
-      return (Number(row.amount) || 0) * mult;
+      return payoutFor(Number(row.amount) || 0, mult);
     }
     return 0;
   }
@@ -1472,7 +1493,7 @@ export class TeenPattiController {
     fallbackBet: number,
     mult: number,
   ): Promise<number> {
-    const fallback = fallbackBet * mult;
+    const fallback = payoutFor(fallbackBet, mult);
     if (!this.userId) return fallback;
     try {
       let rows: {
@@ -1481,6 +1502,7 @@ export class TeenPattiController {
         is_win?: boolean | null;
         bet_option?: string | null;
       }[] = [];
+      const supabase = await getSupabase();
       const byPlayer = await supabase
         .from('game_bets')
         .select('amount, payout_amount, is_win, bet_option')
@@ -1552,16 +1574,33 @@ export class TeenPattiController {
     // Keep floor through pending merchant credit — never flash a pre-payout dip.
     void this.refreshBalance({ force: true, floor: true });
 
-    if (Object.keys(this.currentBets).length > 0) {
-      this.lastPlacedBets = { ...this.currentBets };
+    const curId = this.currentRound?.id || null;
+    // Deferred reset (previous reveal ran into this round): bets the player
+    // already placed in THIS betting round must stay on the table.
+    const keepThisRound =
+      !!curId &&
+      this.betRoundId === curId &&
+      this.currentRound?.status === 'betting' &&
+      Object.keys(this.currentBets).length > 0;
+    if (keepThisRound) {
+      // HUD wipes its table on bettingCleared — re-sync right after it.
+      this.emit('bettingCleared', undefined as void);
+      this.emit('bets', { ...this.currentBets });
+      this.emitOptionPots();
+      this.emitTableChips();
+      this.emitLiveBettors();
+    } else {
+      if (Object.keys(this.currentBets).length > 0) {
+        this.lastPlacedBets = { ...this.currentBets };
+      }
+      this.currentBets = {};
+      this.allBets = {};
+      this.betRoundId = curId;
+      this.emit('bets', {});
+      this.emitOptionPots();
+      this.clearTableVisuals();
+      this.emit('bettingCleared', undefined as void);
     }
-    this.currentBets = {};
-    this.allBets = {};
-    this.betRoundId = this.currentRound?.id || null;
-    this.emit('bets', {});
-    this.emitOptionPots();
-    this.clearTableVisuals();
-    this.emit('bettingCleared', undefined as void);
     this.startBetsPoll();
 
     window.setTimeout(() => {
@@ -1660,15 +1699,16 @@ export class TeenPattiController {
           (s, n) => s + (n || 0),
           0,
         );
-        let winCoins = await this.fetchOwnWinCoins(
-          settleRoundId,
-          resolved,
-          userBetOnWinner,
-          mult,
+        // Credit on time even if the bets read is slow: bet×mult is what the
+        // server pays (FLOOR(amount × mult) per bet; chips are 1K multiples).
+        let winCoins = await withTimeout(
+          this.fetchOwnWinCoins(settleRoundId, resolved, userBetOnWinner, mult),
+          1200,
+          payoutFor(userBetOnWinner, mult),
         );
         // If server row not ready yet, keep local estimate for bettors.
         if (winCoins <= 0 && userBetOnWinner > 0) {
-          winCoins = userBetOnWinner * mult;
+          winCoins = payoutFor(userBetOnWinner, mult);
         }
 
         if (winCoins > 0) {
@@ -1686,6 +1726,7 @@ export class TeenPattiController {
           if (this.currentRound?.id === settleRoundId) {
             this.balance += winCoins;
             this.balanceFloor = this.balance;
+            if (this.balanceCap != null) this.balanceCap += winCoins;
             this.emit('balance', this.balance);
           }
           if (this.userId) {
@@ -1708,11 +1749,15 @@ export class TeenPattiController {
           }
         }
 
-        let topWinners = await topPromise;
+        let topWinners = await withTimeout(topPromise, 1500, [] as RoundTopWinner[]);
         if (!this.destroyed && topWinners.length === 0) {
           await new Promise((r) => window.setTimeout(r, 400));
           if (!this.destroyed) {
-            topWinners = await this.fetchTopWinners(settleRoundId, resolved);
+            topWinners = await withTimeout(
+              this.fetchTopWinners(settleRoundId, resolved),
+              1500,
+              [] as RoundTopWinner[],
+            );
           }
         }
 
@@ -1770,12 +1815,53 @@ export class TeenPattiController {
     return [];
   }
 
+  /**
+   * Names/avatars/coins for seat ids. Tenant players live in `players`
+   * (anon may read only id/username/avatar_url/coins); legacy users in `users`.
+   * Cached ~20 s so the 2 s bets poll does not refetch the same seats.
+   */
+  private async loadSeats(ids: string[]) {
+    const map = new Map<
+      string,
+      { username: string | null; avatar_url: string | null; coins: number }
+    >();
+    const now = Date.now();
+    const need: string[] = [];
+    for (const id of ids) {
+      const hit = this.seatCache.get(id);
+      if (hit && now - hit.at < 20_000) map.set(id, hit);
+      else need.push(id);
+    }
+    if (!need.length) return map;
+    const supabase = await getSupabase();
+    const tables =
+      usingApiKeyAuth() || this.tenantPlayer ? ['players'] : ['users', 'players'];
+    for (const table of tables) {
+      const missing = need.filter((id) => !map.has(id));
+      if (!missing.length) break;
+      const { data } = await supabase
+        .from(table)
+        .select('id, username, avatar_url, coins')
+        .in('id', missing);
+      for (const row of data || []) {
+        const seat = {
+          username: (row.username as string | null) ?? null,
+          avatar_url: (row.avatar_url as string | null) ?? null,
+          coins: Number(row.coins) || 0,
+        };
+        map.set(row.id as string, seat);
+        this.seatCache.set(row.id as string, { ...seat, at: now });
+      }
+    }
+    return map;
+  }
+
   /** Top winners on the winning party (by payout / bet×mult). */
   private async fetchTopWinners(
     roundId: string,
     winnerId: string,
   ): Promise<RoundTopWinner[]> {
-    const mult = optionById(winnerId)?.multiplier || 3;
+    const mult = optionById(winnerId)?.multiplier || 2.85;
     type WinRow = {
       player_id?: string | null;
       user_id?: string | null;
@@ -1784,6 +1870,7 @@ export class TeenPattiController {
       is_win?: boolean | null;
     };
     let winBets: WinRow[] = [];
+    const supabase = await getSupabase();
     {
       const byPlayer = await supabase
         .from('game_bets')
@@ -1813,7 +1900,7 @@ export class TeenPattiController {
       const win =
         row.is_win && row.payout_amount != null
           ? Number(row.payout_amount) || 0
-          : amount * mult;
+          : payoutFor(amount, mult);
       byUser.set(uid, (byUser.get(uid) || 0) + win);
     }
 
@@ -1824,42 +1911,7 @@ export class TeenPattiController {
 
     if (ranked.length === 0) return [];
 
-    const ids = ranked.map((r) => r.userId);
-    const userMap = new Map<
-      string,
-      {
-        username: string | null;
-        avatar_url: string | null;
-        coins: number;
-      }
-    >();
-
-    const { data: users } = await supabase
-      .from('users')
-      .select('id, username, avatar_url, coins')
-      .in('id', ids);
-    for (const u of users || []) {
-      userMap.set(u.id as string, {
-        username: u.username as string | null,
-        avatar_url: u.avatar_url as string | null,
-        coins: Number(u.coins) || 0,
-      });
-    }
-
-    const missing = ids.filter((id) => !userMap.has(id));
-    if (missing.length) {
-      const { data: players } = await supabase
-        .from('players')
-        .select('id, username, avatar_url, coins')
-        .in('id', missing);
-      for (const p of players || []) {
-        userMap.set(p.id as string, {
-          username: (p.username as string | null) ?? null,
-          avatar_url: (p.avatar_url as string | null) ?? null,
-          coins: Number(p.coins) || 0,
-        });
-      }
-    }
+    const userMap = await this.loadSeats(ranked.map((r) => r.userId));
 
     return ranked.map((r) => {
       const u = userMap.get(r.userId);

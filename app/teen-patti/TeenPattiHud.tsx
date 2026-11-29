@@ -367,7 +367,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
       spinningEndsAt: number | null;
       now?: number;
     }) => {
-      const hands = dealPartyHands(input.roundId);
+      const hands = dealPartyHands(input.roundId, input.settlementWinnerId);
       animCtrlRef.current?.onSpinningRound({
         roundId: input.roundId,
         settlementWinnerId: input.settlementWinnerId,
@@ -585,10 +585,11 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
       phase === 'SELECTING' ||
       showCards
     ) {
-      return dealPartyHands(handRoundId);
+      return dealPartyHands(handRoundId, animSnap?.settlementWinnerId);
     }
     return null;
-  }, [round?.id, phase, showCards, celebrationActive, resultRoundId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [round?.id, phase, showCards, celebrationActive, resultRoundId, animSnap?.settlementWinnerId]);
 
   const bettingAllowed = canPlaceBets(phase) && !celebrationActive;
 
@@ -778,7 +779,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
 
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/teen-patti/logo.webp?v=2"
+          src="/teen-patti/logo.webp?v=3"
           alt="Teen Patti"
           className={styles.logo}
           draggable={false}
@@ -786,7 +787,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
 
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/teen-patti/thermoce.webp?v=1"
+          src="/teen-patti/thermoce.webp?v=2"
           alt=""
           className={styles.thermoce}
           draggable={false}
@@ -794,7 +795,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
 
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/teen-patti/guldast.webp?v=3"
+          src="/teen-patti/guldast.webp?v=4"
           alt=""
           className={styles.guldast}
           draggable={false}
@@ -816,7 +817,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/teen-patti/rezalt.png?v=2"
+            src="/teen-patti/rezalt.webp?v=3"
             alt=""
             className={styles.newBadgeArt}
             draggable={false}
@@ -845,7 +846,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/teen-patti/top-cseorer.png?v=2"
+            src="/teen-patti/top-cseorer.webp?v=3"
             alt=""
             className={styles.topScorerArt}
             draggable={false}
@@ -907,7 +908,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/teen-patti/people_button.png?v=2"
+            src="/teen-patti/people_button.webp?v=3"
             alt=""
             draggable={false}
           />
@@ -927,7 +928,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/teen-patti/sound_button.png?v=2"
+            src="/teen-patti/sound_button.webp?v=3"
             alt=""
             draggable={false}
           />
@@ -943,7 +944,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/teen-patti/help_button.png?v=2"
+            src="/teen-patti/help_button.webp?v=3"
             alt=""
             draggable={false}
           />
@@ -952,7 +953,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
         <div className={styles.coinStackWrap}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/teen-patti/cone-stack.webp?v=2"
+            src="/teen-patti/cone-stack.webp?v=3"
             alt=""
             className={styles.coinStack}
             draggable={false}
@@ -965,7 +966,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/teen-patti/back-butten.webp?v=1"
+              src="/teen-patti/back-butten.webp?v=2"
               alt=""
               draggable={false}
             />
@@ -1028,7 +1029,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 key={`win-frame-${opt.id}`}
-                src="/teen-patti/gold-frame.webp?v=7"
+                src="/teen-patti/gold-frame.webp?v=8"
                 alt=""
                 className={styles.boxWinFrameOverlay}
                 style={{ left }}
@@ -1091,7 +1092,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
                     <div className={styles.boxPotBanner}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src="/teen-patti/rank_banner.webp?v=1"
+                        src="/teen-patti/rank_banner.webp?v=2"
                         alt=""
                         className={styles.boxPotArt}
                         draggable={false}
@@ -1152,7 +1153,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src="/teen-patti/win_ribbon.webp?v=1"
+                            src="/teen-patti/win_ribbon.webp?v=2"
                             alt=""
                             className={styles.boxRankArt}
                             draggable={false}
@@ -1265,7 +1266,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/teen-patti/repeat-buten.png?v=7"
+              src="/teen-patti/repeat-buten.webp?v=8"
               alt="Repeat"
               draggable={false}
             />
@@ -1288,7 +1289,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
             const wid =
               resolveWinnerOptionId(winPopup.winnerId) || winPopup.winnerId;
             const winnerOpt = optionById(wid);
-            const mult = winnerOpt?.multiplier || 3;
+            const mult = winnerOpt?.multiplier || 2.85;
             const victors = (
               winPopup.topWinners?.length
                 ? winPopup.topWinners
@@ -1343,7 +1344,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
                   <div className={styles.winPopupGlow} aria-hidden />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src="/teen-patti/win_popup.webp?v=1"
+                    src="/teen-patti/win_popup.webp?v=2"
                     alt=""
                     className={styles.winPopupFrame}
                     draggable={false}
@@ -1565,7 +1566,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src="/teen-patti/ranking-popup.png?v=3"
+                  src="/teen-patti/ranking-popup.webp?v=4"
                   alt=""
                   className={styles.rankingArt}
                   draggable={false}

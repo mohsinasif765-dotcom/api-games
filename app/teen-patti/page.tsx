@@ -4,12 +4,37 @@ import { useEffect, useRef, useState } from 'react';
 import { useGameViewport } from '@/components/useGameViewport';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
 import type { TeenPattiController } from '@/lib/teen-patti-phaser/TeenPattiController';
+import { BET_OPTIONS, CHIPS } from '@/lib/teen-patti-phaser/config';
+import { preloadImages } from '@/lib/preloadImages';
 import { TeenPattiHud } from './TeenPattiHud';
 import styles from './teen-patti.module.css';
 
 const STAGE_WIDTH = 390;
 const MIN_STAGE_HEIGHT = 720;
 const SPLASH_SRC = '/teen-patti/splach-screen.jpeg?v=2';
+
+/**
+ * Board art the first screen shows. The splash waits for these (decoded) so
+ * the table never pops in half-drawn. Popups/celebration art load on demand.
+ * (Phaser was only used as a loader here — its scene drew nothing — so it is
+ * no longer started: no ~1 MB engine, no WebGL context on the phone.)
+ */
+const BOARD_IMAGES = [
+  '/teen-patti/backgroung-emage.webp?v=2',
+  '/teen-patti/game-boxes.webp?v=2',
+  '/teen-patti/logo.webp?v=3',
+  '/teen-patti/cone-stack.webp?v=3',
+  '/teen-patti/guldast.webp?v=4',
+  '/teen-patti/thermoce.webp?v=2',
+  '/teen-patti/back-butten.webp?v=2',
+  '/teen-patti/people_button.webp?v=3',
+  '/teen-patti/sound_button.webp?v=3',
+  '/teen-patti/help_button.webp?v=3',
+  '/teen-patti/balance_bar.webp?v=1',
+  '/teen-patti/repeat-buten.webp?v=8',
+  ...BET_OPTIONS.map((o) => o.dessertImage),
+  ...CHIPS.map((c) => c.image),
+];
 
 export default function TeenPattiPage() {
   const { viewportRef, height, scale } = useGameViewport(
@@ -25,7 +50,6 @@ export default function TeenPattiPage() {
 
   useEffect(() => {
     let destroyed = false;
-    let game: import('phaser').Game | null = null;
     let instance: TeenPattiController | null = null;
     let offProgress: (() => void) | null = null;
     let closed = false;
@@ -50,14 +74,16 @@ export default function TeenPattiPage() {
         if (destroyed) return;
 
         setLoadProgress(18);
-        const [{ createTeenPattiGame }, { TeenPattiController }] =
-          await Promise.all([
-            import('@/lib/teen-patti-phaser/createGame'),
-            import('@/lib/teen-patti-phaser/TeenPattiController'),
-          ]);
+        // Board art downloads while the controller module + session load.
+        const art = preloadImages(BOARD_IMAGES, (pct) => {
+          if (!destroyed) setLoadProgress((prev) => Math.max(prev, 18 + Math.round(pct * 0.6)));
+        });
+        const { TeenPattiController } = await import(
+          '@/lib/teen-patti-phaser/TeenPattiController'
+        );
         if (destroyed) return;
 
-        setLoadProgress(40);
+        setLoadProgress((p) => Math.max(p, 40));
         instance = new TeenPattiController();
         offProgress = instance.on('loadProgress', (pct) => {
           if (destroyed) return;
@@ -66,7 +92,7 @@ export default function TeenPattiPage() {
         });
         setController(instance);
 
-        setLoadProgress(55);
+        setLoadProgress((p) => Math.max(p, 55));
         // Network must not block the UI forever.
         await Promise.race([
           instance.start().catch((err) => {
@@ -76,20 +102,10 @@ export default function TeenPattiPage() {
         ]);
         if (destroyed) return;
 
-        setLoadProgress(78);
+        // Art never blocks past the failsafe; a missing image resolves too.
+        await Promise.race([art, new Promise<void>((r) => window.setTimeout(r, 2500))]);
+        if (destroyed) return;
         await new Promise((r) => requestAnimationFrame(() => r(null)));
-        await new Promise((r) => requestAnimationFrame(() => r(null)));
-
-        if (!destroyed && hostRef.current && instance) {
-          try {
-            game = createTeenPattiGame({
-              parent: hostRef.current,
-              controller: instance,
-            });
-          } catch (err) {
-            console.error('[teen-patti] Phaser create failed', err);
-          }
-        }
 
         setLoadProgress(100);
         closeSplash();
@@ -105,8 +121,6 @@ export default function TeenPattiPage() {
       destroyed = true;
       window.clearTimeout(failsafe);
       offProgress?.();
-      game?.destroy(true);
-      game = null;
       instance?.destroy();
       instance = null;
     };
