@@ -10,7 +10,13 @@ import { TeenPattiHud } from './TeenPattiHud';
 import styles from './teen-patti.module.css';
 
 const STAGE_WIDTH = 390;
-const MIN_STAGE_HEIGHT = 720;
+/**
+ * Shortest stage before we shrink it. Header art is pinned to the top and the
+ * board + chip bar to the bottom; a shorter WebView closes the empty space
+ * (bottom strip first, then the gap — see .boxesStage), width stays full.
+ * Only below 600 does the whole stage scale down.
+ */
+const MIN_STAGE_HEIGHT = 600;
 const SPLASH_SRC = '/teen-patti/splach-screen.jpeg?v=2';
 
 /**

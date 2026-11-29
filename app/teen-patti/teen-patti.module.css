@@ -7,9 +7,12 @@
   flex-shrink: 0;
   overflow: hidden;
   /* Portrait stage art — fills the phone column */
-  background-color: #4a1f12;
+  /* Art is laid out for an 844-px-tall stage: pin it there so the scenery
+     always sits behind the header (rem-positioned). Shorter stages crop only
+     the plain brown bottom; taller ones continue in its last colour. */
+  background-color: #974431;
   background-image: url('/teen-patti/backgroung-emage.webp?v=2');
-  background-size: 100% 100%;
+  background-size: 100% 52.75rem;
   background-position: center top;
   background-repeat: no-repeat;
   font-family: 'Outfit', system-ui, sans-serif;
@@ -17,6 +20,8 @@
   user-select: none;
   -webkit-user-select: none;
   transform-origin: center center;
+  /* Children size against the stage height (cqh) — see .boxesStage. */
+  container-type: size;
 }
 
 .hud {
@@ -455,7 +460,14 @@
   margin-bottom: 0.15rem;
   padding: 0 0.2rem;
   flex-shrink: 0;
+  /* Raised 5.85rem off the bottom on a full-height (844) stage; on shorter
+     WebViews the raise shrinks (to 0.6rem at 640) so the space comes out of
+     the empty bottom strip instead of the gap above the board. Old WebViews
+     without container queries keep the fixed raise. */
   transform: translateY(-5.85rem);
+  transform: translateY(
+    calc(-1 * clamp(0.6rem, 0.6rem + (100cqh - 640px) * 0.4118, 5.85rem))
+  );
 }
 
 .boxesArt {
@@ -1148,7 +1160,8 @@
 .banner {
   position: fixed;
   left: 50%;
-  top: 36%;
+  /* Design spot (36%) on tall stages; never over the header buttons. */
+  top: max(18.45rem, 36%);
   transform: translate(-50%, -50%);
   z-index: 85;
   padding: 0.55rem 1.2rem;
