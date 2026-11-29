@@ -13,7 +13,7 @@ export function createTeenPattiGame({
   parent,
   controller,
 }: CreateTeenPattiGameOptions): Phaser.Game {
-  const game = new Phaser.Game({
+  return new Phaser.Game({
     type: Phaser.AUTO,
     parent,
     width: GAME_WIDTH,
@@ -29,8 +29,10 @@ export function createTeenPattiGame({
     },
     audio: { disableWebAudio: false },
     banner: false,
+    callbacks: {
+      preBoot: (game) => {
+        game.registry.set('controller', controller);
+      },
+    },
   });
-
-  game.registry.set('controller', controller);
-  return game;
 }

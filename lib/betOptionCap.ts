@@ -37,5 +37,7 @@ export function parseBetRpcError(
   if (/at most \d+ of \d+ options/i.test(raw) || /leave \d+/i.test(raw)) {
     return raw.replace(/^.*?(You can bet on)/i, '$1');
   }
+  if (/betting closed/i.test(raw)) return 'Betting locked';
+  if (/round not found/i.test(raw)) return 'Wait for next betting round';
   return raw;
 }

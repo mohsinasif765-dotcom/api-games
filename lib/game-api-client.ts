@@ -283,3 +283,17 @@ export async function fetchRoundRank(slug: string, roundId: string, limit = 3) {
     `/games/${encodeURIComponent(slug)}/round-rank?roundId=${encodeURIComponent(roundId)}&limit=${limit}`,
   );
 }
+
+export type BalanceRankRow = {
+  rank: number;
+  playerId: string;
+  username: string;
+  avatarUrl: string | null;
+  coins: number;
+};
+
+export async function fetchBalanceRank(slug: string, limit = 6) {
+  return gameApiFetch<{ rows: BalanceRankRow[] }>(
+    `/games/${encodeURIComponent(slug)}/balance-rank?limit=${limit}`,
+  );
+}

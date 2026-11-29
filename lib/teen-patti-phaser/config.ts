@@ -1,45 +1,128 @@
+import {
+  dealHandsForPanels,
+  type PlayingCard,
+} from './cards/deck';
+import { handRankLabel as evalHandRankLabel } from './cards/handEvaluator';
+
+export type { PlayingCard } from './cards/deck';
+export {
+  CARD_BACK_SRC,
+  assertUniqueCards,
+  buildDeck,
+  cardAssetPath,
+  cardKey,
+  dealHandsForPanels,
+} from './cards/deck';
+export {
+  compareHands,
+  evaluateHand,
+  pickWinningPanelId,
+  suitTieVector,
+  type HandCategory,
+  type HandEval,
+} from './cards/handEvaluator';
+export {
+  canPlaceBets,
+  deriveRoundUiPhase,
+  type RoundUiPhase,
+} from './roundUiState';
+export {
+  DEFAULT_REVEAL_TIMING,
+  RoundAnimationController,
+  settlementAtMs,
+  type RevealTimingConfig,
+  type RoundAnimSnapshot,
+} from './RoundAnimationController';
+
 export type PartyOption = {
   id: string;
   name: string;
+  /** Video panel title (ICE_CREAM / COFFEE / CAKE). */
+  panelTitle: string;
+  dessertImage: string;
   multiplier: number;
   image: string;
   textureKey: string;
 };
 
-/** Three betting parties (reference Wolf / Lion / Fish). */
+/**
+ * Three betting parties — IDs must match server game_configs.meta.options
+ * (andar / bahar / tie). Desserts keep the video reference look.
+ */
 export const BET_OPTIONS: PartyOption[] = [
   {
-    id: 'wolf',
-    name: 'Wolf',
+    id: 'andar',
+    name: 'Andar',
+    panelTitle: 'ICE CREAM',
+    dessertImage: '/teen-patti/chocolate_ice_cream.webp?v=2',
     multiplier: 3,
     image: '/teen-patti/flag-wolf.webp',
-    textureKey: 'flag_wolf',
+    textureKey: 'flag_andar',
   },
   {
-    id: 'lion',
-    name: 'Lion',
+    id: 'bahar',
+    name: 'Bahar',
+    panelTitle: 'COFFEE',
+    dessertImage: '/teen-patti/coffee_cup.webp?v=2',
     multiplier: 3,
     image: '/teen-patti/flag-lions.webp',
-    textureKey: 'flag_lion',
+    textureKey: 'flag_bahar',
   },
   {
-    id: 'fish',
-    name: 'Fish',
+    id: 'tie',
+    name: 'Tie',
+    panelTitle: 'CAKE',
+    dessertImage: '/teen-patti/strawberry_cake.webp?v=2',
     multiplier: 3,
     image: '/teen-patti/flag-fish.webp',
-    textureKey: 'flag_fish',
+    textureKey: 'flag_tie',
   },
 ];
 
 export const CHIPS = [
-  { amount: 200, image: '/fruit-party/chips/coin_gold.webp', label: '200' },
-  { amount: 1000, image: '/fruit-party/chips/chip_1k.webp', label: '1K' },
-  { amount: 5000, image: '/fruit-party/chips/chip_5k.webp', label: '5K' },
-  { amount: 10000, image: '/fruit-party/chips/chip_10k.webp', label: '10K' },
-  { amount: 50000, image: '/fruit-party/chips/chip_50k.webp', label: '50K' },
+  { amount: 1000, image: '/teen-patti/1k.webp?v=1', label: '1K' },
+  { amount: 5000, image: '/teen-patti/5k.webp?v=1', label: '5K' },
+  { amount: 10000, image: '/teen-patti/10k.webp?v=1', label: '10K' },
+  { amount: 50000, image: '/teen-patti/50k.webp?v=1', label: '50K' },
 ] as const;
 
 export type ChipItem = (typeof CHIPS)[number];
+
+/** Closest chip art for a bet amount (exact match preferred). */
+export function chipSrcForAmount(amount: number): string {
+  const exact = CHIPS.find((c) => c.amount === amount);
+  if (exact) return exact.image;
+  let best = CHIPS[0];
+  for (const c of CHIPS) {
+    if (Math.abs(c.amount - amount) < Math.abs(best.amount - amount)) {
+      best = c;
+    }
+  }
+  return best.image;
+}
+
+/**
+ * Split a stake into denomination chips (50K→1K) so table piles stay
+ * readable as separate coins instead of one wrong-sized blob.
+ */
+export function expandAmountToChipDenoms(
+  amount: number,
+  maxPieces = 24,
+): number[] {
+  let left = Math.max(0, Math.floor(amount));
+  if (left <= 0) return [];
+  const dens = [...CHIPS.map((c) => c.amount)].sort((a, b) => b - a);
+  const out: number[] = [];
+  for (const d of dens) {
+    while (left >= d && out.length < maxPieces) {
+      out.push(d);
+      left -= d;
+    }
+  }
+  // Remainder that does not fit a denom — show as closest chip once.
+  if (left > 0 && out.length < maxPieces) out.push(left);
+  return out;
+}
 
 export const GAME_SLUG = 'teen_patti';
 export const GAME_NAME = 'Teen Patti';
@@ -49,6 +132,46 @@ export const GAME_HEIGHT = 200;
 
 export function optionById(id: string): PartyOption | undefined {
   return BET_OPTIONS.find((t) => t.id === id);
+}
+
+/** Normalize server winner_result (id / title / alias) → BET_OPTIONS id. */
+export function resolveWinnerOptionId(
+  raw: string | null | undefined,
+): string | null {
+  if (!raw) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  if (optionById(trimmed)) return trimmed;
+
+  const lower = trimmed.toLowerCase();
+  const byTitle = BET_OPTIONS.find(
+    (o) => o.panelTitle.toLowerCase() === lower,
+  );
+  if (byTitle) return byTitle.id;
+
+  const aliases: Record<string, string> = {
+    // server ids
+    andar: 'andar',
+    bahar: 'bahar',
+    tie: 'tie',
+    // legacy client ids
+    wolf: 'andar',
+    lion: 'bahar',
+    fish: 'tie',
+    // titles / dessert aliases
+    ice: 'andar',
+    'ice cream': 'andar',
+    icecream: 'andar',
+    chocolate: 'andar',
+    coffee: 'bahar',
+    cake: 'tie',
+    strawberry: 'tie',
+    // numeric indices from some payloads
+    '0': 'andar',
+    '1': 'bahar',
+    '2': 'tie',
+  };
+  return aliases[lower] ?? null;
 }
 
 export function formatChip(amount: number): string {
@@ -63,54 +186,20 @@ export function formatChip(amount: number): string {
   return String(amount);
 }
 
-export type PlayingCard = { s: string; r: string };
-
-const SUITS = ['H', 'D', 'C', 'S'] as const;
-const RANKS = ['A', 'K', 'Q', 'J', '10', '9', '8', '7', '6', '5', '4', '3', '2'] as const;
-
-function hashSeed(input: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
+export function handRankLabel(cards: PlayingCard[]): string {
+  return evalHandRankLabel(cards);
 }
 
-function mulberry32(a: number) {
-  return () => {
-    let t = (a += 0x6d2b79f5);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Deterministic face cards for UI reveal (same round → same cards). */
+/**
+ * Deterministic face cards for UI reveal (same round → same cards).
+ * Nine unique cards; no winner force-pair or client outcome bias.
+ */
 export function dealPartyHands(
   roundId: string,
-  winnerId: string,
+  _winnerId?: string,
 ): Record<string, PlayingCard[]> {
-  const rng = mulberry32(hashSeed(`${roundId}:${winnerId}`));
-  const deck: PlayingCard[] = [];
-  for (const s of SUITS) {
-    for (const r of RANKS) deck.push({ s, r });
-  }
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
-
-  const hands: Record<string, PlayingCard[]> = {};
-  let idx = 0;
-  for (const opt of BET_OPTIONS) {
-    hands[opt.id] = [deck[idx++], deck[idx++], deck[idx++]];
-  }
-
-  // Ensure winner side looks like a pair+ (visual polish only — server picks winner).
-  const winHand = hands[winnerId];
-  if (winHand) {
-    winHand[1] = { s: winHand[0].s, r: winHand[0].r };
-  }
-  return hands;
+  return dealHandsForPanels(
+    BET_OPTIONS.map((o) => o.id),
+    roundId,
+  );
 }

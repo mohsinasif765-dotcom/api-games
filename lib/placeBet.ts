@@ -15,6 +15,11 @@ import { getStoredApiKey, placeGameBet } from './game-api-client';
 let betSeq = 0;
 let betsInFlight = 0;
 
+/** True while one or more gateway bets have not returned yet. */
+export function getBetsInFlight(): number {
+  return betsInFlight;
+}
+
 export async function placeBetUnified(params: {
   slug: string;
   roundId: string;

@@ -130,6 +130,8 @@ const GAMES = [
   {
     slug: "teen_patti",
     name: "Teen Patti",
+    betting_seconds: 12,
+    spinning_seconds: 10,
     options: [
       ["andar", 3],
       ["bahar", 3],
@@ -195,8 +197,8 @@ if (!tenantId) throw new Error("demo tenant missing");
 
 for (const g of GAMES) {
   const meta = {
-    betting_seconds: 30,
-    spinning_seconds: 12,
+    betting_seconds: g.betting_seconds ?? 30,
+    spinning_seconds: g.spinning_seconds ?? 12,
     options: g.options.map(([id, multiplier]) => ({ id, multiplier })),
   };
   await c.query(

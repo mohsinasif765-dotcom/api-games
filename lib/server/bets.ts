@@ -136,13 +136,37 @@ export async function placeBet(input: PlaceBetInput) {
 
     let roundId = input.roundId?.trim() || null;
     if (roundId) {
-      const roundCheck = await client.query(
-        `SELECT id, status, tenant_id
+      // Prefer preferred config's game_id; if dual slug configs exist, also
+      // accept the same round via slug join (still tenant-checked below).
+      let roundCheck = await client.query<{
+        id: string;
+        status: string;
+        tenant_id: string | null;
+        game_id: string;
+      }>(
+        `SELECT id, status, tenant_id, game_id
          FROM game_rounds
          WHERE id = $1 AND game_id = $2
          FOR UPDATE`,
         [roundId, gameId],
       );
+      if (!roundCheck.rows[0]) {
+        roundCheck = await client.query<{
+          id: string;
+          status: string;
+          tenant_id: string | null;
+          game_id: string;
+        }>(
+          `SELECT gr.id, gr.status, gr.tenant_id, gr.game_id
+           FROM game_rounds gr
+           JOIN game_configs gc ON gc.id = gr.game_id
+           WHERE gr.id = $1
+             AND gc.slug = $2
+             AND gc.status = 'active'
+           FOR UPDATE OF gr`,
+          [roundId, input.slug],
+        );
+      }
       const round = roundCheck.rows[0];
       if (!round) {
         throw apiError('Round not found', 404, ApiErrorCode.ROUND_NOT_FOUND);
