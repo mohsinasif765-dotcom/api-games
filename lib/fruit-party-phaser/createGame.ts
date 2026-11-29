@@ -18,7 +18,9 @@ export function createFruitPartyGame({
     parent,
     width: GAME_WIDTH,
     height: GAME_HEIGHT,
-    backgroundColor: '#0d0518',
+    // Transparent: the room background is painted by the page (full screen,
+    // no letterbox bars); the canvas only draws the cabinet.
+    transparent: true,
     scene: [BootScene, MainScene],
     scale: {
       mode: Phaser.Scale.FIT,

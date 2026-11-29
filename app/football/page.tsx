@@ -97,14 +97,13 @@ export default function FootballPhaserPage() {
 
   return (
     <div data-loading={loading} className={`game-viewport ${styles.root}`}>
-      {loading && (
-        <GameSplash
-          name="Bounty Football"
-          src="/footbal2/seven.webp"
-          background="#062214"
-          progress={loadProgress}
-        />
-      )}
+      <GameSplash
+        visible={loading}
+        name="Bounty Football"
+        src="/footbal2/seven.webp"
+        background="#062214"
+        progress={loadProgress}
+      />
       <div ref={viewportRef} className="game-viewport-content">
         <div
           className={styles.frame}

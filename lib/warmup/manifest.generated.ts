@@ -85,7 +85,7 @@ export const GENERATED_WARMUP_GAMES: Record<string, { path: string; assets: read
       "/fruit-party/autobutton.webp",
       "/fruit-party/avocado.webp",
       "/fruit-party/banana.webp",
-      "/fruit-party/bg-mage.webp",
+      "/fruit-party/bg-room.webp",
       "/fruit-party/box1.webp",
       "/fruit-party/box2.webp",
       "/fruit-party/chip_pedestal_selected.webp",

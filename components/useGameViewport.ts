@@ -35,3 +35,18 @@ export function useGameViewport(
 
   return { viewportRef, scale, width, height };
 }
+
+/**
+ * Whether container query units (cqh) work here. Starts true (same as the
+ * server render, so hydration matches) and flips to false after mount only on
+ * old WebViews — those keep each game's taller legacy minimum stage height.
+ */
+export function useSupportsContainerQueries(): boolean {
+  const [supported, setSupported] = useState(true);
+  useLayoutEffect(() => {
+    if (typeof CSS === 'undefined' || !CSS.supports?.('height: 1cqh')) {
+      setSupported(false);
+    }
+  }, []);
+  return supported;
+}

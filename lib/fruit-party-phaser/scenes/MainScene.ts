@@ -102,12 +102,8 @@ export class MainScene extends Phaser.Scene {
 
   create() {
     const { width, height } = this.scale;
-    this.cameras.main.setBackgroundColor('#0d0518');
-
-    // Full-bleed arcade room background
-    const bg = this.add.image(width / 2, height / 2, 'bg_mage').setDepth(0);
-    const bgScale = Math.max(width / bg.width, height / bg.height);
-    bg.setScale(bgScale);
+    // Room background is the page's (full screen); canvas stays transparent.
+    this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
 
     // Frame fills the canvas (canvas aspect matches asset)
     const frameImg = this.add.image(width / 2, height / 2, 'frame').setOrigin(0.5);

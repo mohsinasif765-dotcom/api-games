@@ -10,6 +10,8 @@
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+  /* Children size against the stage height (cqh) — see .wheelStage. */
+  container-type: size;
 }
 
 .hud {
@@ -143,8 +145,12 @@
   position: relative;
   /* Circular fram.png (1254²) — pointer sits inside the square */
   width: min(86%, 22rem);
+  /* Short WebViews: shrink the wheel (not the whole stage) so the width stays
+     full; everything else in the column needs ~20rem. */
+  width: min(86%, 22rem, calc(100cqh - 20rem));
   aspect-ratio: 1;
-  margin: 0 auto;
+  /* Bets + footer dock to the bottom; spare height opens above the wheel. */
+  margin: auto auto 0;
   flex-shrink: 0;
 }
 

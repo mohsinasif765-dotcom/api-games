@@ -2,22 +2,33 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { GameSplash } from '@/components/GameSplash';
-import { useGameViewport } from '@/components/useGameViewport';
+import {
+  useGameViewport,
+  useSupportsContainerQueries,
+} from '@/components/useGameViewport';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
 import type { Lucky77Controller } from '@/lib/lucky-77-phaser/Lucky77Controller';
 import { Lucky77Hud } from './Lucky77Hud';
 import styles from './lucky-77.module.css';
 
 const STAGE_WIDTH = 390;
-const MIN_STAGE_HEIGHT = 710;
+/**
+ * Shortest stage before the whole game scales down. With container queries
+ * the layout shrinks to fit (see the module CSS, `cqh`); old WebViews without
+ * them keep the previous, taller minimum.
+ */
+const MIN_STAGE_HEIGHT = 590;
+const LEGACY_MIN_STAGE_HEIGHT = 710;
 
 export default function Lucky77Page() {
+  const cqh = useSupportsContainerQueries();
+  const minStageHeight = cqh ? MIN_STAGE_HEIGHT : LEGACY_MIN_STAGE_HEIGHT;
   const { viewportRef, height, scale } = useGameViewport(
     STAGE_WIDTH,
-    MIN_STAGE_HEIGHT,
-    424 / STAGE_WIDTH,
+    minStageHeight,
+    448 / STAGE_WIDTH,
   );
-  const stageHeight = Math.max(MIN_STAGE_HEIGHT, height / scale);
+  const stageHeight = Math.max(minStageHeight, height / scale);
   const hostRef = useRef<HTMLDivElement>(null);
   const [controller, setController] = useState<Lucky77Controller | null>(null);
   const [splash, setSplash] = useState(true);
@@ -78,14 +89,13 @@ export default function Lucky77Page() {
 
   return (
     <div data-loading={loading} className={`game-viewport ${styles.viewport}`}>
-      {loading && (
-        <GameSplash
-          name="Lucky 77"
-          src="/77/splash.webp"
-          background="#12081f"
-          progress={loadProgress}
-        />
-      )}
+      <GameSplash
+        visible={loading}
+        name="Lucky 77"
+        src="/77/splash.webp"
+        background="#12081f"
+        progress={loadProgress}
+      />
       <div className="game-viewport-content" ref={viewportRef}>
         <div
           className={styles.root}

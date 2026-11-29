@@ -5,11 +5,30 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
+  opacity: 1;
+  transition: opacity var(--splash-fade, 420ms) ease;
+}
+
+.leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Same art, blurred + dimmed, fills any phone shape (no flat bars). */
+.backdrop {
+  position: absolute;
+  inset: -2.5rem;
+  background: var(--splash-backdrop) center / cover no-repeat;
+  filter: blur(22px) saturate(1.25) brightness(0.55);
+  transform: scale(1.08);
+  pointer-events: none;
 }
 
 .art {
+  position: relative;
   min-height: 0;
   background: center / contain no-repeat;
+  animation: splashIn 260ms ease-out both;
 }
 
 .art img {
@@ -17,31 +36,106 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 10px 28px rgba(0, 0, 0, 0.45));
 }
 
-.progress {
+.footer {
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  padding: 0.55rem 1rem max(0.65rem, env(safe-area-inset-bottom, 0px));
-  color: white;
-  font: 700 0.8rem/1 system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
+  gap: 0.45rem;
+  padding: 1.4rem 1rem max(1.1rem, calc(env(safe-area-inset-bottom, 0px) + 0.6rem));
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.55) 55%);
 }
 
 .track {
-  width: min(12rem, 60%);
-  height: 0.35rem;
+  position: relative;
+  width: min(15rem, 66%);
+  height: 0.55rem;
+  padding: 2px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5);
+  box-sizing: border-box;
   overflow: hidden;
 }
 
 .fill {
+  position: relative;
   display: block;
   height: 100%;
-  background: #ffe194;
+  /* Creeps from first paint (before JS hydrates) so the bar never sits still;
+     real progress (inline width) takes over as soon as it is larger.
+     Same curve as GameSplash.tsx: 35% × (1 − e^(−t/5s)). */
+  min-width: 3%;
+  animation: creep 15s linear forwards;
   border-radius: inherit;
-  transition: width 160ms ease-out;
+  background: linear-gradient(90deg, #ffe08a, #ffb627 60%, #ff9f1a);
+  box-shadow: 0 0 10px rgba(255, 190, 60, 0.75);
+  transition: width 180ms ease-out;
+  overflow: hidden;
+}
+
+/* Moving shine — transform-only, cheap on low-end GPUs. */
+.fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  transform: translateX(-120%);
+  animation: shine 1.3s ease-in-out infinite;
+}
+
+.label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  color: rgba(255, 255, 255, 0.82);
+  font: 600 0.68rem/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+
+.label b {
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes creep {
+  20% { min-width: 16%; }
+  40% { min-width: 24%; }
+  70% { min-width: 31%; }
+  to { min-width: 33%; }
+}
+
+@keyframes shine {
+  to {
+    transform: translateX(320%);
+  }
+}
+
+@keyframes splashIn {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill::after,
+  .art {
+    animation: none;
+  }
+  .fill {
+    animation-duration: 0s;
+  }
 }

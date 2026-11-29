@@ -11,6 +11,7 @@ import { GreedyBabyHud } from './GreedyBabyHud';
 import styles from './greedy-baby.module.css';
 
 const MIN_STAGE_HEIGHT = 540;
+const MAX_STAGE_WIDTH = 448;
 
 /**
  * Hybrid shell: Phaser canvas (wheel visuals) + HTML overlay (all text / chrome).
@@ -18,11 +19,14 @@ const MIN_STAGE_HEIGHT = 540;
  */
 export default function GreedyBabyPhaserPage() {
   const hostRef = useRef<HTMLDivElement>(null);
-  const { viewportRef, scale, height } = useGameViewport(
+  const { viewportRef, scale, width, height } = useGameViewport(
     GAME_WIDTH,
     MIN_STAGE_HEIGHT,
     1,
   );
+  // Wider phones: widen the stage (like Greedy Lion) instead of leaving side
+  // bars — the HUD and the wheel canvas are laid out to the stage width.
+  const stageWidth = Math.min(MAX_STAGE_WIDTH, Math.max(GAME_WIDTH, width / scale));
   const stageHeight = Math.max(MIN_STAGE_HEIGHT, height / scale);
   const [controller, setController] = useState<GreedyBabyController | null>(
     null,
@@ -88,19 +92,18 @@ export default function GreedyBabyPhaserPage() {
   return (
     <div data-loading={loading} className={`game-viewport ${styles.viewport}`}>
       {!loading && <GreedySky />}
-      {loading && (
-        <GameSplash
-          name="Greedy Baby"
-          src="/greedy-baby/splash.webp"
-          background="#1a0a2e"
-          progress={loadProgress}
-        />
-      )}
+      <GameSplash
+        visible={loading}
+        name="Greedy Baby"
+        src="/greedy-baby/splash.webp"
+        background="#1a0a2e"
+        progress={loadProgress}
+      />
       <div ref={viewportRef} className="game-viewport-content">
         <div
           className={styles.root}
           style={{
-            width: GAME_WIDTH,
+            width: stageWidth,
             height: stageHeight,
             transform: `scale(${scale})`,
           }}

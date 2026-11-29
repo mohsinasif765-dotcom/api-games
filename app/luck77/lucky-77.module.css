@@ -10,6 +10,8 @@
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+  /* Children size against the stage height (cqh) — see .wheelStage. */
+  container-type: size;
 }
 
 .hud {
@@ -36,6 +38,7 @@
   min-height: 3.1rem;
   padding: 0 0.65rem;
   padding-top: 0.7rem;
+  margin-bottom: 1rem;
 }
 
 .topLeft {
@@ -72,6 +75,8 @@
   position: absolute;
   left: 0.35rem;
   top: 12.5rem;
+  /* Follow the bottom-docked wheel (≈3rem below its top edge). */
+  top: max(3.6rem, calc(100cqh - 32rem));
   z-index: 20;
   width: 2.45rem;
   height: 2.45rem;
@@ -134,9 +139,14 @@
   --hole-size: 70%;
   position: relative;
   width: min(88%, 22.5rem);
+  /* Short WebViews: shrink the wheel (not the whole stage) so the width stays
+     full; the rest of the column needs ~18.5rem. */
+  width: min(88%, 22.5rem, calc(100cqh - 18.5rem));
   aspect-ratio: 1;
   margin: 0 auto;
-  margin-top: 5.5rem;
+  /* Results + bets + footer dock to the bottom; spare height opens above
+     (min gap: .topBar margin-bottom). */
+  margin-top: auto;
   flex-shrink: 0;
   transform: translateY(0.75rem);
   overflow: visible;

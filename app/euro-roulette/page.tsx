@@ -102,14 +102,13 @@ export default function EuroRoulettePage() {
         '--game-scale': scale,
       } as CSSProperties}
     >
-      {loading && (
-        <GameSplash
-          name="Euro Roulette"
-          src="/euro-roulette/splash.webp"
-          background="#0a1628"
-          progress={loadProgress}
-        />
-      )}
+      <GameSplash
+        visible={loading}
+        name="Euro Roulette"
+        src="/euro-roulette/splash.webp"
+        background="#0a1628"
+        progress={loadProgress}
+      />
       <div ref={viewportRef} className="game-viewport-content">
         <div className={styles.frame} style={{ transform: `scale(${scale})` }}>
           <EuroRouletteHud

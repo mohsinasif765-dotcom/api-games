@@ -1,7 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useGameViewport } from '@/components/useGameViewport';
+import { GameSplash } from '@/components/GameSplash';
+import {
+  useGameViewport,
+  useSupportsContainerQueries,
+} from '@/components/useGameViewport';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
 import type { TeenPattiController } from '@/lib/teen-patti-phaser/TeenPattiController';
 import { BET_OPTIONS, CHIPS } from '@/lib/teen-patti-phaser/config';
@@ -14,9 +18,11 @@ const STAGE_WIDTH = 390;
  * Shortest stage before we shrink it. Header art is pinned to the top and the
  * board + chip bar to the bottom; a shorter WebView closes the empty space
  * (bottom strip first, then the gap — see .boxesStage), width stays full.
- * Only below 600 does the whole stage scale down.
+ * Only below 600 does the whole stage scale down — or below 720 on old
+ * WebViews without container queries (`cqh`), which keep the fixed raise.
  */
 const MIN_STAGE_HEIGHT = 600;
+const LEGACY_MIN_STAGE_HEIGHT = 720;
 const SPLASH_SRC = '/teen-patti/splach-screen.jpeg?v=2';
 
 /**
@@ -43,12 +49,14 @@ const BOARD_IMAGES = [
 ];
 
 export default function TeenPattiPage() {
+  const cqh = useSupportsContainerQueries();
+  const minStageHeight = cqh ? MIN_STAGE_HEIGHT : LEGACY_MIN_STAGE_HEIGHT;
   const { viewportRef, height, scale } = useGameViewport(
     STAGE_WIDTH,
-    MIN_STAGE_HEIGHT,
+    minStageHeight,
     448 / STAGE_WIDTH,
   );
-  const stageHeight = Math.max(MIN_STAGE_HEIGHT, height / scale);
+  const stageHeight = Math.max(minStageHeight, height / scale);
   const hostRef = useRef<HTMLDivElement>(null);
   const [controller, setController] = useState<TeenPattiController | null>(null);
   const [splash, setSplash] = useState(true);
@@ -137,29 +145,13 @@ export default function TeenPattiPage() {
   return (
     // Keep content visible under splash so refs/Phaser can mount (splash covers it).
     <div data-loading="false" className={`game-viewport ${styles.viewport}`}>
-      {splash && (
-        <div className={styles.splash} aria-busy="true">
-          <div className={styles.splashInner}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={SPLASH_SRC}
-              alt="Teen Patti"
-              className={styles.splashBg}
-              fetchPriority="high"
-              draggable={false}
-            />
-            <div className={styles.splashFooter}>
-              <div className={styles.splashBarTrack}>
-                <div
-                  className={styles.splashBarFill}
-                  style={{ width: `${Math.max(percent, 4)}%` }}
-                />
-              </div>
-              <div className={styles.splashPct}>{percent}%</div>
-            </div>
-          </div>
-        </div>
-      )}
+      <GameSplash
+        visible={splash}
+        name="Teen Patti"
+        src={SPLASH_SRC}
+        background="#2a120c"
+        progress={percent}
+      />
 
       <div className="game-viewport-content" ref={viewportRef}>
         <div

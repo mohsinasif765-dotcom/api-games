@@ -126,15 +126,14 @@ export default function GreedyKingPage() {
   return (
     <div data-loading={loading} className={`game-viewport ${styles.viewportBackground}`}>
       {!loading && <GreedySky />}
-      {loading && (
-        <GameSplash
-          name="Greedy Lion"
-          src="/greedy-lion/splash.webp"
-          background="#1a4f6e"
-          progress={loadProgress}
-          placeholder={SPLASH_PLACEHOLDER}
-        />
-      )}
+      <GameSplash
+        visible={loading}
+        name="Greedy Lion"
+        src="/greedy-lion/splash.webp"
+        background="#1a4f6e"
+        progress={loadProgress}
+        placeholder={SPLASH_PLACEHOLDER}
+      />
       <div className="game-viewport-content" ref={viewportRef}>
         <div
           className={styles.root}

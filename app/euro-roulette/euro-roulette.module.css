@@ -7,7 +7,7 @@
   --wood-light: #7a5636;
   --yellow-btn: #f0c418;
   --yellow-btn-edge: #c9970a;
-  --frame-w: min(var(--available-frame-w), 26.5rem);
+  --frame-w: min(var(--available-frame-w), 28rem);
   --wood-bar-h: 4.35rem;
   --bet-cell-h: 4.85rem;
   --bet-grid-gap: 0.32rem;

@@ -6,36 +6,15 @@ export class BootScene extends Phaser.Scene {
     super('BootScene');
   }
 
+  /**
+   * Loads every texture. The loading screen itself is the shared DOM
+   * GameSplash (app/fruit-party/page.tsx) — it shows instantly, before any
+   * texture arrives — so this scene only reports progress on game.events:
+   *   'load-progress' (0–1) and 'load-complete'.
+   */
   preload() {
-    const { width, height } = this.scale;
-    const cx = width / 2;
+    this.cameras.main.setBackgroundColor('rgba(0,0,0,0)');
 
-    this.cameras.main.setBackgroundColor('#1a0530');
-
-    let splash: Phaser.GameObjects.Image | null = null;
-
-    const barY = height * 0.9;
-    const barMax = width * 0.62;
-    const barBg = this.add
-      .rectangle(cx, barY, barMax, 8, 0xffffff, 0.18)
-      .setOrigin(0.5)
-      .setDepth(2);
-    const barFill = this.add
-      .rectangle(cx - barMax / 2, barY, 0, 8, 0xffd54f)
-      .setOrigin(0, 0.5)
-      .setDepth(3);
-    const pctText = this.add
-      .text(cx, barY + 18, 'Loading 0%', {
-        fontFamily: 'Arial, sans-serif',
-        fontSize: '11px',
-        color: '#ffffffcc',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5)
-      .setDepth(3);
-
-    this.load.image('splash', '/fruit-party/splash.jpg');
-    this.load.image('bg_mage', '/fruit-party/bg-mage.webp');
     this.load.image('frame', '/fruit-party/partymain-frame.webp');
     this.load.image('chip_gold', '/fruit-party/chips/coin-small.webp');
     this.load.image('cell_box1', '/fruit-party/box1.webp');
@@ -60,36 +39,14 @@ export class BootScene extends Phaser.Scene {
       this.load.image(chip.textureKey, chip.image);
     }
 
-    this.load.on('filecomplete-image-splash', () => {
-      splash = this.add.image(cx, height / 2, 'splash').setDepth(0);
-      const cover = Math.max(width / splash.width, height / splash.height);
-      splash.setScale(cover);
-    });
-
     this.load.on('progress', (value: number) => {
-      barFill.width = barMax * value;
-      pctText.setText(`Loading ${Math.floor(value * 100)}%`);
+      this.game.events.emit('load-progress', value);
     });
 
-    this.load.on('complete', () => {
-      barFill.width = barMax;
-      pctText.setText('Loading 100%');
-      const fadeTargets: Phaser.GameObjects.GameObject[] = [
-        barBg,
-        barFill,
-        pctText,
-      ];
-      if (splash) fadeTargets.push(splash);
-      this.tweens.add({
-        targets: fadeTargets,
-        alpha: 0,
-        duration: 450,
-        delay: 280,
-        onComplete: () => {
-          this.scene.start('MainScene', {
-            controller: this.game.registry.get('controller'),
-          });
-        },
+    this.load.once('complete', () => {
+      this.game.events.emit('load-complete');
+      this.scene.start('MainScene', {
+        controller: this.game.registry.get('controller'),
       });
     });
   }
