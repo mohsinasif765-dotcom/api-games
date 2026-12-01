@@ -36,13 +36,13 @@ ALTER TABLE public.tenants ADD CONSTRAINT tenants_house_band_check CHECK (
   AND house_steer_pct >= 0 AND house_steer_pct <= 100
 );
 
--- Play Daira: RTP band 90–95%, steer 50% of rounds outside the band,
+-- Play Daira: RTP band 85–90% (was 90–95 until 2026-11-29), steer 50% of rounds outside the band,
 -- max $500 owed per option per round.
 -- (house_min_window_stake / window seeding: scripts/seed-house-window.mjs)
 UPDATE public.tenants
 SET house_control = true,
-    house_rtp_cap = 95,
-    house_rtp_floor = 90,
+    house_rtp_cap = 90,
+    house_rtp_floor = 85,
     house_steer_pct = 50,
     max_option_exposure = 12250000
 WHERE slug = 'play-daira';
