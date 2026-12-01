@@ -5,6 +5,26 @@ declare global {
   var __gamePgPool: Pool | undefined;
 }
 
+/**
+ * Pooler hostnames (e.g. pooler2.sin.baas…) often do not match the leaf cert
+ * SAN (*.baas.zuvodev.com). Strip URL sslmode so pg-connection-string cannot
+ * promote require → verify-full and ignore our ssl object (Node 26 / pg 8.23).
+ */
+function sanitizeConnectionString(connectionString: string): string {
+  try {
+    const url = new URL(connectionString);
+    url.searchParams.delete('sslmode');
+    url.searchParams.delete('ssl');
+    url.searchParams.delete('sslrootcert');
+    return url.toString();
+  } catch {
+    return connectionString
+      .replace(/([?&])sslmode=[^&]*/gi, '$1')
+      .replace(/[?&]$/, '')
+      .replace(/\?&/, '?');
+  }
+}
+
 /** Same rule as the gateway's db.ts: TLS for the public pooler, none on Zuvo's private network. */
 function wantsSsl(
   connectionString: string,
@@ -21,11 +41,12 @@ function wantsSsl(
 }
 
 function createPool() {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
+  const raw = process.env.DATABASE_URL;
+  if (!raw) {
     throw new Error('DATABASE_URL is not set');
   }
-  const ssl = wantsSsl(connectionString);
+  const ssl = wantsSsl(raw);
+  const connectionString = ssl === false ? raw : sanitizeConnectionString(raw);
   return new Pool({
     connectionString,
     ...(ssl === false ? {} : { ssl }),

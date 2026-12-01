@@ -9,6 +9,9 @@ const GAMES = [
   {
     slug: "car_roulette",
     name: "Car Roulette",
+    // Client spin is 5 laps plus the win popup (~12s). Keep the server
+    // spin longer than that so the next 30s clock starts after the wheel stops.
+    spinning_seconds: 15,
     options: [
       ["bugatti", 100],
       ["bentley", 88],

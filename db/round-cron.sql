@@ -561,14 +561,29 @@ BEGIN
     WHERE id = rnd.id;
 
     bet_secs := COALESCE((rnd.meta->>'betting_seconds')::int, 30);
-    INSERT INTO game_rounds (game_id, tenant_id, status, betting_ends_at, pot)
-    VALUES (
-      rnd.game_id,
-      COALESCE(rnd.tenant_id, rnd.cfg_tenant),
-      'betting',
-      now() + make_interval(secs => bet_secs),
-      0
-    );
+    -- A newer betting round can already exist if two ticks overlapped.
+    -- Do not open a second one. Give the open round a full window so the
+    -- next clock starts after the spin, not halfway through.
+    IF EXISTS (
+      SELECT 1 FROM game_rounds gr2
+      WHERE gr2.game_id = rnd.game_id
+        AND gr2.status <> 'finished'
+        AND gr2.id <> rnd.id
+    ) THEN
+      UPDATE game_rounds
+      SET betting_ends_at = now() + make_interval(secs => bet_secs)
+      WHERE game_id = rnd.game_id
+        AND status = 'betting';
+    ELSE
+      INSERT INTO game_rounds (game_id, tenant_id, status, betting_ends_at, pot)
+      VALUES (
+        rnd.game_id,
+        COALESCE(rnd.tenant_id, rnd.cfg_tenant),
+        'betting',
+        now() + make_interval(secs => bet_secs),
+        0
+      );
+    END IF;
 
     advanced := advanced + 1;
   END LOOP;

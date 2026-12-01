@@ -63,10 +63,16 @@ export function useGameRoundSocket({
 
       // Only realign skew on join / phase change — not every 4s heartbeat
       // (heartbeat re-skew was causing countdown hitch then catch-up).
-      if (updateSkew && snap.server_now) {
+      if (snap.server_now) {
         const serverMs = new Date(snap.server_now).getTime();
         if (Number.isFinite(serverMs)) {
-          skewMsRef.current = Date.now() - serverMs;
+          const nextSkew = Date.now() - serverMs;
+          const drift = Math.abs(nextSkew - skewMsRef.current);
+          // Correct a real clock gap once. Ignore small poll jitter so the
+          // countdown does not hitch every few hundred milliseconds.
+          if (updateSkew || drift > 1500) {
+            skewMsRef.current = nextSkew;
+          }
         }
       }
     },
@@ -112,6 +118,14 @@ export function useGameRoundSocket({
         } else if (round.status === 'spinning') {
           callbacksRef.current.onSpinning?.(round, snap);
         }
+      } else if (
+        !isHydrate &&
+        phaseChanged &&
+        round.status === 'spinning' &&
+        round.winner_result
+      ) {
+        // Winner arrived after status was already spinning — still fire spin.
+        callbacksRef.current.onSpinning?.(round, snap);
       }
     },
     [syncClock],
@@ -169,34 +183,42 @@ export function useGameRoundSocket({
   useEffect(() => {
     if (!enabled || !slug) return;
     let cancelled = false;
+    let polling = false;
 
     const poll = async () => {
-      const res = await fetchGameRound(slug);
-      if (cancelled || !res.ok || !res.data.round) return;
-      const r = res.data.round as Record<string, unknown>;
-      const status = (r.status as string) || null;
-      const bettingEnds = (r.betting_ends_at as string) || null;
-      const spinningEnds = (r.spinning_ends_at as string) || null;
-      const roundEnds = (r.round_ends_at as string) || null;
-      const snap: GameLiveSnapshot = {
-        slug,
-        round_id: (r.id as string) || null,
-        status,
-        winner_result: (r.winner_result as string) || null,
-        winner_user_id: (r.winner_user_id as string) || null,
-        betting_ends_at: bettingEnds,
-        spinning_ends_at: spinningEnds,
-        round_ends_at: roundEnds,
-        phase_ends_at:
-          status === 'betting'
-            ? bettingEnds || roundEnds
-            : spinningEnds || roundEnds || bettingEnds,
-        pot: Number(r.pot ?? 0),
-        boot_amount: Number(r.boot_amount ?? 0),
-        server_now: res.data.server_now,
-        seq: 0,
-      };
-      applySnapshot(snap, false);
+      if (polling || cancelled) return;
+      polling = true;
+      try {
+        const res = await fetchGameRound(slug);
+        if (cancelled || !res.ok || !res.data.round) return;
+        const r = res.data.round as Record<string, unknown>;
+        const status = (r.status as string) || null;
+        const bettingEnds = (r.betting_ends_at as string) || null;
+        const spinningEnds = (r.spinning_ends_at as string) || null;
+        const roundEnds = (r.round_ends_at as string) || null;
+        const snap: GameLiveSnapshot = {
+          slug,
+          round_id: (r.id as string) || null,
+          status,
+          winner_result: (r.winner_result as string) || null,
+          winner_user_id: (r.winner_user_id as string) || null,
+          betting_ends_at: bettingEnds,
+          spinning_ends_at: spinningEnds,
+          round_ends_at: roundEnds,
+          phase_ends_at:
+            status === 'betting'
+              ? bettingEnds || roundEnds
+              : spinningEnds || roundEnds || bettingEnds,
+          pot: Number(r.pot ?? 0),
+          boot_amount: Number(r.boot_amount ?? 0),
+          server_now: res.data.server_now,
+          seq: 0,
+          game_id: res.data.game_id || null,
+        };
+        applySnapshot(snap, false);
+      } finally {
+        polling = false;
+      }
     };
 
     void poll();

@@ -33,11 +33,29 @@ export async function GET(
     if (!gameId) return jsonError('Game not found', 404);
 
     const round = await loadActiveRoundCached(gameId, tenantId);
+    const nowRes = await query<{ now: Date | string }>(`SELECT now() AS now`);
+    const rawNow = nowRes.rows[0]?.now;
+    const serverNow = rawNow ? new Date(rawNow).toISOString() : new Date().toISOString();
+    let closedRound: { id: string; winner_result: string | null } | null = null;
+    if (new URL(req.url).searchParams.get('closed') === '1') {
+      const closed = await query<{ id: string; winner_result: string | null }>(
+        `SELECT id, winner_result
+         FROM game_rounds
+         WHERE game_id = $1
+           AND status = 'finished'
+           AND winner_result IS NOT NULL
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [gameId],
+      );
+      closedRound = closed.rows[0] ?? null;
+    }
     return jsonOk({
       game_id: gameId,
       slug,
       round,
-      server_now: new Date().toISOString(),
+      closed_round: closedRound,
+      server_now: serverNow,
     });
   } catch (e) {
     console.error('[api/v1/games/round]', e);

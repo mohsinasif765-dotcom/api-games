@@ -32,7 +32,7 @@ export default function LoginPage() {
             setLoading(false);
         } else {
             console.log('[LoginPage] Login Success, redirecting home');
-            router.push('/');
+            router.push('/bounty-racing');
         }
     };
 

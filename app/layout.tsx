@@ -8,7 +8,7 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
-  title: "Rave Star - Car Roulette",
+  title: "Rave Star - Bounty Racing",
   description: "A premium car betting game",
 };
 

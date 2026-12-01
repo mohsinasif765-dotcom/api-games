@@ -120,6 +120,7 @@ export function snapshotToRound(snap: GameLiveSnapshot) {
   if (!snap || snap.empty || !snap.round_id) return null;
   return {
     id: snap.round_id,
+    game_id: (snap.game_id as string | null | undefined) ?? null,
     status: snap.status,
     winner_result: snap.winner_result ?? null,
     winner_user_id: snap.winner_user_id ?? null,
