@@ -73,7 +73,6 @@ export function getStoredApiKey(): string | null {
 export function storeApiKey(apiKey: string) {
   if (typeof window === 'undefined') return;
   window.sessionStorage.setItem('game_api_key', apiKey);
-  window.localStorage.setItem('game_api_key', apiKey);
 }
 
 type RequestOpts = {
@@ -186,27 +185,13 @@ export async function fetchGameConfig(slug: string) {
   }>(`/games/${encodeURIComponent(slug)}/config`);
 }
 
-export async function fetchGameRound(
-  slug: string,
-  timeoutMs?: number,
-  opts?: { closed?: boolean },
-) {
-  const q = opts?.closed ? '?closed=1' : '';
+export async function fetchGameRound(slug: string, timeoutMs?: number) {
   return gameApiFetch<{
     game_id: string;
     slug: string;
     round: Record<string, unknown> | null;
-    closed_round?: { id: string; winner_result: string | null } | null;
     server_now: string;
-  }>(`/games/${encodeURIComponent(slug)}/round${q}`, { timeoutMs });
-}
-
-/** Force betting→spinning advance when pg_cron lags (call at countdown 0). */
-export async function tickGameRounds(slug: string) {
-  return gameApiFetch<{ slug: string; advanced: number; server_now: string }>(
-    `/games/${encodeURIComponent(slug)}/tick`,
-    { method: 'POST', timeoutMs: 8000 },
-  );
+  }>(`/games/${encodeURIComponent(slug)}/round`, { timeoutMs });
 }
 
 export async function placeGameBet(params: {

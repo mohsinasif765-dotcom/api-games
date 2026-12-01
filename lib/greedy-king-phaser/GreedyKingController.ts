@@ -1,6 +1,5 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { getAuthUser } from '@/lib/supabase';
-import { getSupabase } from '@/lib/supabaseLazy';
+import { getAuthUser, getSupabase } from '@/lib/supabaseLazy';
 import { placeBetUnified } from '@/lib/placeBet';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
 import {

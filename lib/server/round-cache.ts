@@ -47,9 +47,8 @@ export async function loadActiveRoundCached(
     (!tenantId || !hit.tenantId || hit.tenantId === tenantId)
   ) {
     const endsAt = phaseEndMs(hit.round);
-    // Re-read near the boundary. A cached "betting" row whose end is only a
-    // couple of seconds away can already be closed in Postgres.
-    if (endsAt == null || endsAt - Date.now() > 5000) return hit.round;
+    if (endsAt == null || endsAt > Date.now()) return hit.round;
+    // Phase already over: the round has (or is about to) advance — re-read.
   }
 
   let roundRes = tenantId
@@ -58,9 +57,7 @@ export async function loadActiveRoundCached(
          FROM game_rounds
          WHERE game_id = $1 AND status <> 'finished'
            AND (tenant_id = $2 OR tenant_id IS NULL)
-         ORDER BY CASE WHEN status = 'spinning' THEN 0 WHEN status = 'betting' THEN 1 ELSE 2 END,
-                  CASE WHEN tenant_id = $2 THEN 0 ELSE 1 END,
-                  created_at DESC
+         ORDER BY CASE WHEN tenant_id = $2 THEN 0 ELSE 1 END, created_at DESC
          LIMIT 1`,
         [gameId, tenantId],
       )
@@ -68,8 +65,7 @@ export async function loadActiveRoundCached(
         `SELECT *
          FROM game_rounds
          WHERE game_id = $1 AND status <> 'finished'
-         ORDER BY CASE WHEN status = 'spinning' THEN 0 WHEN status = 'betting' THEN 1 ELSE 2 END,
-                  created_at DESC
+         ORDER BY created_at DESC
          LIMIT 1`,
         [gameId],
       );

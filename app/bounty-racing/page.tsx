@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, useRef, useCallback, type CSSProperties } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { supabase } from '@/lib/supabase';
+import { getSupabase } from '@/lib/supabaseLazy';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
+import { bootstrapPlayerSession } from '@/lib/bootstrapPlayerSession';
 import { useGameRoundSocket } from '@/lib/useGameRoundSocket';
 import { useGameViewport } from '@/components/useGameViewport';
 import { BET_TAP_DEBOUNCE_MS, isMobileLite } from '@/lib/mobileLite';
@@ -12,11 +13,11 @@ import {
   fetchGameConfig,
   fetchGameRound,
   fetchMe,
+  fetchRoundRank,
   getApiKeyFromUrl,
   getStoredApiKey,
   placeGameBet,
   storeApiKey,
-  tickGameRounds,
 } from '@/lib/game-api-client';
 import {
   CAR_BRANDS,
@@ -77,7 +78,14 @@ export default function GamePage() {
   const [helpTab, setHelpTab] = useState<'settings' | 'records' | 'rules'>('rules');
   const [sfxVolume, setSfxVolume] = useState(0.75);
   const [musicVolume, setMusicVolume] = useState(0.4);
-  const [spinIndex, setSpinIndex] = useState<number | null>(null);
+  const ringRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const litRingRef = useRef<HTMLSpanElement | null>(null);
+  /** Move the spin highlight without re-rendering the board (~11×/s). */
+  const lightRing = useCallback((index: number | null) => {
+    litRingRef.current?.classList.remove(styles.ringLogoActive);
+    litRingRef.current = index == null ? null : (ringRefs.current[index] ?? null);
+    litRingRef.current?.classList.add(styles.ringLogoActive);
+  }, []);
   const [winLogoIndex, setWinLogoIndex] = useState<number | null>(null);
   const [pendingWinner, setPendingWinner] = useState<any>(null);
   const [authStatus, setAuthStatus] = useState("Initializing...");
@@ -117,6 +125,8 @@ export default function GamePage() {
   placedChipsRef.current = placedChips;
   flyingRef.current = flyingCoins;
   const isPageJustLoaded = useRef(true);
+  const showSplashRef = useRef(true);
+  showSplashRef.current = showSplash;
   const isMutedRef = useRef(isMuted);
   isMutedRef.current = isMuted;
   const helpOpenRef = useRef(false);
@@ -127,6 +137,17 @@ export default function GamePage() {
   musicVolumeRef.current = musicVolume;
   userIdRef.current = userId;
   currentRoundRef.current = currentRound;
+  const currentBetsRef = useRef<Record<string, number>>({});
+  currentBetsRef.current = currentBets;
+
+  /** Server balance, skipped while a bet is in flight (it would not include it). */
+  const refreshBalance = useCallback(async () => {
+    if (!getStoredApiKey() || inFlightStakeRef.current > 0) return;
+    const me = await fetchMe();
+    if (!me.ok || inFlightStakeRef.current > 0) return;
+    shownBalanceRef.current = me.data.player.coins;
+    setBalance(me.data.player.coins);
+  }, []);
 
   useEffect(() => {
     setLite(isMobileLite());
@@ -178,6 +199,27 @@ export default function GamePage() {
       return coin.id;
     },
     [toStage],
+  );
+
+  /**
+   * Empty the board for a new round, once per round: the poll, the socket and
+   * the post-spin hand-over can all announce it, and a second wipe would hide
+   * a bet the player has already placed (and its win).
+   */
+  const clearedRoundRef = useRef<string | null>(null);
+  const clearBoardFor = useCallback(
+    (roundId: string) => {
+      if (clearedRoundRef.current === roundId) return;
+      clearedRoundRef.current = roundId;
+      setCurrentBets({});
+      setAllBets({});
+      setChipOnBox({});
+      setPlacedChips([]);
+      setFlyingCoins([]);
+      landedIdsRef.current.clear();
+      void refreshBalance();
+    },
+    [refreshBalance],
   );
 
   const launchChipRef = useRef(launchChip);
@@ -374,6 +416,7 @@ export default function GamePage() {
   const idleRoundRef = useRef<string | null>(null);
   const prevShownSecsRef = useRef(0);
   const winPopupTimerRef = useRef<number | null>(null);
+  const advanceTimerRef = useRef<number | null>(null);
 
   const clearWinPopup = useCallback(() => {
     if (winPopupTimerRef.current != null) {
@@ -404,6 +447,8 @@ export default function GamePage() {
     if (phaseLockRef.current || spinningForRoundRef.current || spinIntervalRef.current != null) return;
     if (isMutedRef.current) return;
     if (musicVolumeRef.current <= 0.01) return;
+    // 640 KB: never compete with the first screen for the network.
+    if (showSplashRef.current || document.hidden) return;
     let existing = timerAudioRef.current;
     if (existing && timerAudioRoundRef.current === roundId) {
       if (existing.paused) void existing.play().catch(() => {});
@@ -440,16 +485,17 @@ export default function GamePage() {
     stopTimerSound();
     let audio = spinAudioRef.current;
     if (!audio) {
-      audio = new Audio('/sounds/car_spin.mp3?v=4');
-      audio.preload = 'auto';
-      audio.loop = false;
-      audio.addEventListener('ended', () => {
-        if (spinAudioRef.current !== audio) return;
+      const spin = new Audio('/sounds/car_spin.mp3?v=4');
+      audio = spin;
+      spin.preload = 'auto';
+      spin.loop = false;
+      spin.addEventListener('ended', () => {
+        if (spinAudioRef.current !== spin) return;
         if (spinIntervalRef.current == null && !phaseLockRef.current) return;
-        audio.currentTime = 0.45;
-        void audio.play().catch(() => {});
+        spin.currentTime = 0.45;
+        void spin.play().catch(() => {});
       });
-      spinAudioRef.current = audio;
+      spinAudioRef.current = spin;
     }
     audio.loop = false;
     audio.volume = Math.min(1, 0.9 * sfxVolumeRef.current);
@@ -489,6 +535,23 @@ export default function GamePage() {
     }
     if (spinIntervalRef.current != null) startCarSound();
   }, [isMuted, stopSpinSound, stopTimerSound, startTimerSound, startCarSound]);
+
+  // App in background: no sound (the round music restarts by itself on return).
+  useEffect(() => {
+    const onVisibility = () => {
+      if (!document.hidden) return;
+      stopTimerSound();
+      spinAudioRef.current?.pause();
+      for (const audio of liveAudiosRef.current) audio.pause();
+      liveAudiosRef.current.clear();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      stopTimerSound();
+      stopSpinSound();
+    };
+  }, [stopTimerSound, stopSpinSound]);
 
   useEffect(() => {
     const music = timerAudioRef.current;
@@ -537,86 +600,57 @@ export default function GamePage() {
       const winner = CAR_BRANDS.find((b) => b.id === winnerId) || CAR_BRANDS[0];
       const targetRing = pickWinRingIndex(winner.id);
 
-      const fetchWinner = async () => {
-        try {
-          const { data: winners } = await supabase
-            .from('game_bets')
-            .select('payout_amount, user_id, amount')
-            .eq('round_id', roundId)
-            .eq('is_win', true)
-            .order('payout_amount', { ascending: false })
-            .limit(1);
-
-          if (winners && winners.length > 0) {
-            const w = winners[0];
-            const { data: u } = await supabase
-              .from('users')
-              .select('username, avatar_url')
-              .eq('id', w.user_id)
-              .single();
-            return {
-              name: u?.username || 'Lucky Player',
-              amount: w.payout_amount,
-              avatar: u?.avatar_url || '/splash_logo.webp',
-              brand: winner,
-              isUserWin: w.user_id === userIdRef.current,
-            };
-          }
-
-          const { data: fallbackWinners } = await supabase
-            .from('game_bets')
-            .select('amount, user_id')
-            .eq('round_id', roundId)
-            .eq('bet_option', winnerId)
-            .order('amount', { ascending: false })
-            .limit(1);
-
-          if (fallbackWinners && fallbackWinners.length > 0) {
-            const w = fallbackWinners[0];
-            const { data: u } = await supabase
-              .from('users')
-              .select('username, avatar_url')
-              .eq('id', w.user_id)
-              .single();
-            return {
-              name: u?.username || 'Lucky Player',
-              amount: w.amount * winner.multiplier,
-              avatar: u?.avatar_url || '/splash_logo.webp',
-              brand: winner,
-              isUserWin: w.user_id === userIdRef.current,
-            };
-          }
-        } catch (e) {
-          console.error('[GamePage] Fetch Winner Error:', e);
-        }
-        return {
+      // The reveal comes before the server settles (15 s spin): `win` is null
+      // until then, so derive it from the winning stake.
+      const fetchWinner = async (myStake: number): Promise<WinnerInfo> => {
+        const none: WinnerInfo = {
           name: 'No Winner This Round',
           amount: 0,
           avatar: '/splash_logo.webp',
           brand: winner,
           isUserWin: false,
         };
+        const mine: WinnerInfo = {
+          name: 'You',
+          amount: myStake * winner.multiplier,
+          avatar: '/splash_logo.webp',
+          brand: winner,
+          isUserWin: true,
+        };
+        if (!getStoredApiKey()) return myStake > 0 ? mine : none;
+        const res = await Promise.race([
+          fetchRoundRank('car_roulette', roundId, 1),
+          new Promise<null>((r) => window.setTimeout(() => r(null), 2500)),
+        ]);
+        const top = res?.ok ? res.data.rows[0] : undefined;
+        if (!top) return myStake > 0 ? mine : none;
+        return {
+          name: top.username,
+          amount: Number(top.win ?? (top.bet ?? top.amount) * winner.multiplier),
+          avatar: top.avatarUrl || '/splash_logo.webp',
+          brand: winner,
+          isUserWin: top.playerId === userIdRef.current || myStake > 0,
+        };
       };
 
-      const winnerDataPromise = fetchWinner();
       const laps = lite ? 4 : 5;
       const steps = laps * RING_ICONS.length + targetRing;
       let step = 0;
       const tickMs = lite ? 70 : 90;
       setWinLogoIndex(null);
-      setSpinIndex(0);
+      lightRing(0);
 
       spinIntervalRef.current = window.setInterval(() => {
         step += 1;
         const idx = step % RING_ICONS.length;
-        setSpinIndex(idx);
+        lightRing(idx);
         if (step % 8 === 0) startCarSound();
         if (step >= steps) {
           if (spinIntervalRef.current != null) {
             window.clearInterval(spinIntervalRef.current);
             spinIntervalRef.current = null;
           }
-          setSpinIndex(null);
+          lightRing(null);
           setWinLogoIndex(targetRing);
           setIsSpinning(false);
           setWinningBrand(winner);
@@ -626,7 +660,20 @@ export default function GamePage() {
           winPopupTimerRef.current = window.setTimeout(() => {
             winPopupTimerRef.current = null;
             playSound('win.mp3', { volume: 0.75 });
-            void winnerDataPromise.then((winnerData) => {
+            // Read now, not at spin start: a bet refused at the close is undone.
+            const myStake = currentBetsRef.current[winner.id] || 0;
+            if (myStake > 0) {
+              void import('@/lib/flutter-bridge').then(({ reportGameWin }) =>
+                reportGameWin({
+                  gameSlug: 'car_roulette',
+                  gameName: 'Bounty Racing',
+                  winCoins: myStake * winner.multiplier,
+                  multiplier: winner.multiplier,
+                  betAmount: myStake,
+                }),
+              );
+            }
+            void fetchWinner(myStake).then((winnerData) => {
               setWinnerInfo(winnerData);
               releaseChipsRef.current(winnerData);
               window.setTimeout(() => {
@@ -641,7 +688,7 @@ export default function GamePage() {
         }
       }, tickMs);
     },
-    [lite, playSound, stopSpinSound, stopTimerSound, startCarSound, clearWinPopup],
+    [lite, lightRing, playSound, stopSpinSound, stopTimerSound, startCarSound, clearWinPopup],
   );
 
   const maybeStartSpin = useCallback(
@@ -691,7 +738,7 @@ export default function GamePage() {
     ((roundId?: string | null) => Promise<void>) | null
   >(null);
 
-  const { clock, clockActive, seedClockFromRound, connected: gameSocketConnected } =
+  const { clock, clockActive, seedClockFromRound, pollNow } =
     useGameRoundSocket({
       slug: 'car_roulette',
       enabled: true,
@@ -716,12 +763,13 @@ export default function GamePage() {
           prevEnded &&
           playedSpinRoundRef.current !== prevId
         ) {
-          owedSpinRoundRef.current = prevId;
-          return;
+          // Missed that spin (network gap): drop it and join the open round —
+          // waiting for it would freeze the board.
+          owedSpinRoundRef.current = null;
         }
         if (
           round.status === 'betting' &&
-          (phaseLockRef.current || spinIntervalRef.current != null || spinningForRoundRef.current || owedSpinRoundRef.current)
+          (phaseLockRef.current || spinIntervalRef.current != null)
         ) {
           return;
         }
@@ -738,27 +786,20 @@ export default function GamePage() {
       },
       onBetting: (round) => {
         try {
-          if (phaseLockRef.current || spinIntervalRef.current != null || spinningForRoundRef.current) return;
+          if (phaseLockRef.current || spinIntervalRef.current != null) return;
           // Don't abort an in-flight ring animation — let it finish.
           const midSpin = spinIntervalRef.current != null;
           if (!midSpin) {
             spinningForRoundRef.current = null;
             setIsSpinning(false);
-            setSpinIndex(null);
+            lightRing(null);
             setWinLogoIndex(null);
           }
           setWinningBrand(null);
           // Keep winner banner a moment if spin UI still showing; otherwise clear.
           if (!midSpin) setWinnerInfo(null);
           setPendingWinner(null);
-          setCurrentBets({});
-          setAllBets({});
-          if (!midSpin) {
-            setChipOnBox({});
-            setPlacedChips([]);
-            setFlyingCoins([]);
-            landedIdsRef.current.clear();
-          }
+          clearBoardFor(String(round.id));
           setShowStartBetting(true);
           setTimeout(() => setShowStartBetting(false), 2000);
         } catch (err) {
@@ -783,11 +824,19 @@ export default function GamePage() {
       if (!id || phaseLockRef.current || spinAdvanceRoundRef.current === String(id)) return;
 
       const res0 = await fetchGameRound('car_roulette');
-      if (!res0.ok || !res0.data.round) return;
+      if (advanceTimerRef.current != null) window.clearTimeout(advanceTimerRef.current);
+      if (!res0.ok || !res0.data.round) {
+        // Network blip: keep trying, or the board stays on the old round.
+        advanceTimerRef.current = window.setTimeout(
+          () => void advanceAfterSpinRef.current?.(String(id)),
+          1500,
+        );
+        return;
+      }
       const cur = res0.data.round as Record<string, unknown>;
 
       // Already on next betting — just sync UI clock.
-      if (cur.status === 'betting') {
+      if (cur.status === 'betting' && String(cur.id) !== String(id)) {
         spinAdvanceRoundRef.current = String(id);
         setCurrentRound((prev: any) => ({
           ...(prev || {}),
@@ -795,41 +844,33 @@ export default function GamePage() {
           game_id: gameIdRef.current || prev?.game_id,
         }));
         seedClockFromRound(cur as { status?: string; betting_ends_at?: string });
+        clearBoardFor(String(cur.id));
         return;
       }
 
-      if (cur.status !== 'spinning') return;
-
+      // Still spinning on the server: look again just after its phase ends.
       const spinEnds = cur.spinning_ends_at
         ? new Date(String(cur.spinning_ends_at)).getTime()
-        : null;
-      const nowAligned = Date.now() - skewMsRef.current;
-      // Wait until phase end (or 0.8s early) so payouts can settle.
-      if (spinEnds != null && nowAligned < spinEnds - 800) {
-        const waitMs = Math.max(200, spinEnds - 800 - nowAligned);
-        window.setTimeout(() => {
-          void advanceAfterSpinRef.current?.(String(id));
-        }, waitMs);
-        return;
-      }
-
-      spinAdvanceRoundRef.current = String(id);
-      await tickGameRounds('car_roulette');
-      const res = await fetchGameRound('car_roulette');
-      if (!res.ok || !res.data.round) return;
-      const r = res.data.round as Record<string, unknown>;
-      setCurrentRound((prev: any) => ({
-        ...(prev || {}),
-        ...r,
-        game_id: gameIdRef.current || prev?.game_id,
-      }));
-      if (r.status === 'betting') {
-        seedClockFromRound(r as { status?: string; betting_ends_at?: string });
-      }
+        : NaN;
+      const left = spinEnds - (Date.now() - skewMsRef.current);
+      advanceTimerRef.current = window.setTimeout(
+        () => void advanceAfterSpinRef.current?.(String(id)),
+        Number.isFinite(left) && left > 0 ? left + 300 : 1000,
+      );
     },
-    [seedClockFromRound],
+    [seedClockFromRound, clearBoardFor],
   );
   advanceAfterSpinRef.current = advanceAfterSpin;
+
+  useEffect(
+    () => () => {
+      if (spinIntervalRef.current != null) window.clearInterval(spinIntervalRef.current);
+      if (advanceTimerRef.current != null) window.clearTimeout(advanceTimerRef.current);
+      if (winPopupTimerRef.current != null) window.clearTimeout(winPopupTimerRef.current);
+      spinIntervalRef.current = null;
+    },
+    [],
+  );
 
   const handleCloseGame = () => {
     void import('@/lib/flutter-bridge').then(({ closeGame }) => closeGame());
@@ -867,16 +908,7 @@ export default function GamePage() {
       }
     };
 
-    const applyMe = (me: Awaited<ReturnType<typeof fetchMe>>) => {
-      if (!me?.ok) return false;
-      setUserId(me.data.player.id);
-      setBalance(me.data.player.coins);
-      setAuthStatus('Authorized!');
-      return true;
-    };
-
     const init = async () => {
-      console.log('[AuthDebug] Init started. URL:', window.location.href);
       setAuthStatus('Loading...');
       setLoadingProgress((p) => (p < 15 ? 15 : p));
 
@@ -891,17 +923,23 @@ export default function GamePage() {
       try {
         if (apiKey) {
           setAuthStatus('Verifying API key...');
-          // Retry once — first call can race SSL/pool warmup.
-          let me = await withTimeout(fetchMe(apiKey), 10000);
-          if (!me?.ok) me = await withTimeout(fetchMe(apiKey), 10000);
+          const boot = await withTimeout(bootstrapPlayerSession('car_roulette'), 10000);
           if (cancelled) return;
-          if (applyMe(me!)) {
-            currentUserId = me!.ok ? me!.data.player.id : null;
-            console.log('[AuthDebug] API key player:', currentUserId);
-          } else if (me && !me.ok) {
-            setAuthStatus(`API key rejected: ${me.error}`);
+          if (boot?.playerId) {
+            currentUserId = boot.playerId;
+            setUserId(boot.playerId);
+            setBalance(boot.balance);
+            setAuthStatus('Authorized!');
+            if (boot.gameId) {
+              setGameId(boot.gameId);
+              gameIdRef.current = boot.gameId;
+            }
+            if (boot.round) {
+              setCurrentRound(boot.round);
+              seedClockFromRound(boot.round);
+            }
           } else {
-            setAuthStatus('API timeout — continuing');
+            setAuthStatus('Connection problem, retrying...');
           }
         } else if (token) {
           const cleanToken = token.trim();
@@ -917,7 +955,7 @@ export default function GamePage() {
             currentUserId = currentUser.id;
             setUserId(currentUser.id);
             setAuthStatus('User Verified!');
-            const { data: userData } = await supabase
+            const { data: userData } = await (await getSupabase())
               .from('users')
               .select('coins')
               .eq('id', currentUser.id)
@@ -926,14 +964,15 @@ export default function GamePage() {
           }
         }
 
-        if (!currentUserId) {
+        if (!currentUserId && !apiKey) {
+          const supabase = await getSupabase();
           const authRes = await withTimeout(supabase.auth.getUser(), 5000);
           if (cancelled) return;
           const user = authRes?.data?.user;
           if (user) {
             currentUserId = user.id;
             setUserId(user.id);
-            const { data: userData } = await supabase
+            const { data: userData } = await (await getSupabase())
               .from('users')
               .select('coins')
               .eq('id', user.id)
@@ -950,7 +989,9 @@ export default function GamePage() {
 
         setLoadingProgress((p) => (p < 55 ? 55 : p));
 
-        const config = await withTimeout(fetchGameConfig('car_roulette'), 10000);
+        const config = gameIdRef.current
+          ? null
+          : await withTimeout(fetchGameConfig('car_roulette'), 10000);
         if (cancelled) return;
         if (config?.ok) {
           setGameId(config.data.id);
@@ -980,49 +1021,6 @@ export default function GamePage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-once boot
   }, []);
-
-  useEffect(() => {
-    if (!userId || !gameId) return;
-
-    const betsSub = supabase
-      .channel('bets_realtime_car')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'game_bets' }, (payload) => {
-        const bet = payload.new as any;
-        if (bet.round_id === currentRound?.id) {
-          setAllBets(prev => ({
-            ...prev,
-            [bet.bet_option]: (prev[bet.bet_option] || 0) + bet.amount
-          }));
-          if (
-            bet.user_id &&
-            String(bet.user_id) !== String(userIdRef.current) &&
-            currentRoundRef.current?.status === 'betting'
-          ) {
-            launchChipRef.current(
-              String(bet.bet_option),
-              Number(bet.amount) || 200,
-              personIconRef.current,
-            );
-          }
-        }
-      })
-      .subscribe();
-
-    return () => {
-      betsSub.unsubscribe();
-    };
-  }, [userId, gameId, currentRound?.id]);
-
-  useEffect(() => {
-    if (!userId || getStoredApiKey()) return;
-    const userSub = supabase
-      .channel('user_balance')
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'users', filter: `id=eq.${userId}` }, (payload) => {
-        setBalance(payload.new.coins);
-      })
-      .subscribe();
-    return () => { userSub.unsubscribe(); };
-  }, [userId]);
 
   const placeBet = useCallback(async (brandId: string) => {
     if (isSpinning || !currentRound || currentRound.status !== 'betting') return;
@@ -1094,7 +1092,7 @@ export default function GamePage() {
       undoChip();
     };
 
-    if (getApiKeyFromUrl() || (typeof window !== 'undefined' && window.sessionStorage.getItem('game_api_key'))) {
+    if (getStoredApiKey()) {
       const betRes = await placeGameBet({
         slug: 'car_roulette',
         option: brandId,
@@ -1140,7 +1138,7 @@ export default function GamePage() {
       return;
     }
 
-    const { error } = await supabase.rpc('place_game_bet', {
+    const { error } = await (await getSupabase()).rpc('place_game_bet', {
       p_round_id: currentRound.id,
       p_option: brandId,
       p_amount: selectedChip
@@ -1208,7 +1206,7 @@ export default function GamePage() {
     maybeStartSpin(currentRound);
   }, [currentRound?.id, currentRound?.status, currentRound?.winner_result, maybeStartSpin]);
 
-  // Timer hit 0 — tick THIS round once, then poll until spinning (never re-tick a fresh betting round).
+  // Timer hit 0 — wait for the server's spin.
   useEffect(() => {
     if (phaseLockRef.current) return;
     if (countdownSecs !== 0) return;
@@ -1228,61 +1226,10 @@ export default function GamePage() {
     tickedRoundRef.current = roundId;
     owedSpinRoundRef.current = roundId;
 
-    let cancelled = false;
-    let didTick = false;
-    let pulling = false;
-    const waitFrom = Date.now();
-    const pull = async () => {
-      if (pulling || cancelled || playedSpinRoundRef.current === roundId) return;
-      pulling = true;
-      try {
-        if (!didTick) {
-          // Coins already on the board are still saving. Close the round
-          // after they land, otherwise the server rejects them mid-spin.
-          if (inFlightStakeRef.current > 0 && Date.now() - waitFrom < 3000) return;
-          didTick = true;
-          await tickGameRounds('car_roulette');
-        }
-        const res = await fetchGameRound('car_roulette', undefined, { closed: true });
-        if (cancelled || !res.ok || phaseLockRef.current || playedSpinRoundRef.current === roundId) return;
-        const r = res.data.round as Record<string, unknown> | null;
-        const closed = res.data.closed_round;
-        if (r && String(r.status) === 'spinning' && r.winner_result) {
-          setCurrentRound((prev: any) => ({
-            ...(prev || {}),
-            ...r,
-            game_id: gameIdRef.current || prev?.game_id,
-          }));
-          maybeStartSpinRef.current({
-            id: r.id as string,
-            status: 'spinning',
-            winner_result: r.winner_result as string,
-          });
-          return;
-        }
-        if (closed && String(closed.id) === roundId && closed.winner_result) {
-          maybeStartSpinRef.current({
-            id: roundId,
-            status: 'spinning',
-            winner_result: closed.winner_result,
-          });
-          return;
-        }
-        if (r && String(r.status) === 'betting' && String(r.id) === roundId) {
-          // Same round is still open, so the tick was skipped. Try again.
-          didTick = false;
-        }
-      } finally {
-        pulling = false;
-      }
-    };
-
-    void pull();
-    const id = window.setInterval(() => {
-      void pull();
-    }, 200);
+    // The gateway pushes the spin; this only covers a missed push. The round
+    // engine runs on the server — a client never advances it.
+    const id = window.setInterval(() => void pollNow(), 1000);
     return () => {
-      cancelled = true;
       window.clearInterval(id);
       if (playedSpinRoundRef.current !== roundId) tickedRoundRef.current = null;
     };
@@ -1293,6 +1240,7 @@ export default function GamePage() {
     currentRound?.betting_ends_at,
     clock,
     seedClockFromRound,
+    pollNow,
   ]);
 
   // Always re-seed from the React round — do not depend on socket connected flag.
@@ -1335,15 +1283,12 @@ export default function GamePage() {
   const clockSkewRef = clock.skewMsRef;
 
   useEffect(() => {
-    let raf = 0;
     const tick = () => {
       if (phaseLockRef.current || spinIntervalRef.current != null) {
         setCountdownSecs((prev) => (prev === 0 ? prev : 0));
-        raf = requestAnimationFrame(tick);
         return;
       }
       if (helpOpenRef.current) {
-        raf = requestAnimationFrame(tick);
         return;
       }
       const round = currentRoundRef.current;
@@ -1365,10 +1310,13 @@ export default function GamePage() {
         round?.status ? String(round.status) : null,
       );
       setCountdownSecs((prev) => (prev === secs ? prev : secs));
-      raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    tick();
+    // Whole seconds only: 10 Hz instead of every frame, none while hidden.
+    const id = window.setInterval(() => {
+      if (!document.hidden) tick();
+    }, 100);
+    return () => window.clearInterval(id);
   }, [endsAtMsRef, clockSkewRef]);
 
   const timerLabel = roundBusy
@@ -1543,7 +1491,7 @@ export default function GamePage() {
                 placedChips={placedChips}
                 winningBrand={winningBrand}
                 isSpinning={isSpinning}
-                spinIndex={spinIndex}
+                ringRefs={ringRefs}
                 winLogoIndex={winLogoIndex}
                 lite={lite}
                 roundBetting={

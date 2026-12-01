@@ -146,7 +146,8 @@ export async function placeBet(input: PlaceBetInput) {
       }>(
         `SELECT id, status, tenant_id, game_id
          FROM game_rounds
-         WHERE id = $1 AND game_id = $2`,
+         WHERE id = $1 AND game_id = $2
+         FOR UPDATE`,
         [roundId, gameId],
       );
       if (!roundCheck.rows[0]) {
@@ -161,7 +162,8 @@ export async function placeBet(input: PlaceBetInput) {
            JOIN game_configs gc ON gc.id = gr.game_id
            WHERE gr.id = $1
              AND gc.slug = $2
-             AND gc.status = 'active'`,
+             AND gc.status = 'active'
+           FOR UPDATE OF gr`,
           [roundId, input.slug],
         );
       }
@@ -185,7 +187,8 @@ export async function placeBet(input: PlaceBetInput) {
            AND status = 'betting'
            AND (tenant_id = $2 OR tenant_id IS NULL)
          ORDER BY CASE WHEN tenant_id = $2 THEN 0 ELSE 1 END, created_at DESC
-         LIMIT 1`,
+         LIMIT 1
+         FOR UPDATE`,
         [gameId, input.auth.tenant.id],
       );
       roundId = active.rows[0]?.id ?? null;
@@ -204,10 +207,6 @@ export async function placeBet(input: PlaceBetInput) {
       `SELECT coins FROM players WHERE id = $1 FOR UPDATE`,
       [input.auth.player.id],
     );
-
-    // Round was already confirmed open above. Do not re-check after this
-    // lock: the spin tick can flip the round while this bet waits, and
-    // rejecting it here pulls the coin off the board mid-spin.
 
     // Per-round exposure: what this option would owe if it wins, across ALL
     // players (the round row is locked above, so concurrent bets serialize).

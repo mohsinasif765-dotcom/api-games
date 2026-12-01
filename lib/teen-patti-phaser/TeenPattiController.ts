@@ -1,13 +1,12 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { getAuthUser } from '@/lib/supabase';
-import { getSupabase } from '@/lib/supabaseLazy';
+import { getAuthUser, getSupabase } from '@/lib/supabaseLazy';
 import { getBetsInFlight, placeBetUnified } from '@/lib/placeBet';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
 import {
   bootstrapPlayerSession,
   usingApiKeyAuth,
 } from '@/lib/bootstrapPlayerSession';
-import { fetchBalanceRank, fetchGameRound, tickGameRounds } from '@/lib/game-api-client';
+import { fetchBalanceRank, fetchGameRound } from '@/lib/game-api-client';
 import {
   GameLiveSnapshot,
   getAuthTokenFromUrl,
@@ -188,9 +187,6 @@ export class TeenPattiController {
   private settleHoldUntil = 0;
   private pendingBettingPhase = false;
   private bettingHoldTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Last time we asked the server to close betting so the win cards can start. */
-  private tickAt = 0;
-  private tickInFlight = false;
   private endsAtMs: number | null = null;
   private skewMs = 0;
   private lastSeq = 0;
@@ -1292,25 +1288,13 @@ export class TeenPattiController {
     });
   }
 
-  /** Clock hit 00 while the server is still betting — flip the round now. */
+  /**
+   * Clock hit 00 while the server is still betting — read the round now. The
+   * round engine runs on the server; a client never advances it.
+   */
   private pullSpinNow(roundId: string) {
     if (this.destroyed || this.isSpinning || this.spinningForRound === roundId) return;
-    // Read the round immediately. Tick runs beside it so the cards are not
-    // stuck behind a slow POST.
     void this.pollRoundFromDb();
-    if (this.tickInFlight || Date.now() - this.tickAt < 900) return;
-    this.tickAt = Date.now();
-    this.tickInFlight = true;
-    void tickGameRounds(GAME_SLUG)
-      .catch(() => {
-        // The next poll still picks up the cron flip.
-      })
-      .finally(() => {
-        this.tickInFlight = false;
-        if (this.destroyed) return;
-        this.lastDbPollAt = 0;
-        void this.pollRoundFromDb();
-      });
   }
 
   private async pollRoundFromDb() {

@@ -22,7 +22,8 @@ const ROOT = process.cwd();
 const APP = path.join(ROOT, 'app');
 const PUBLIC = path.join(ROOT, 'public');
 const OUT = path.join(ROOT, 'lib/warmup/manifest.generated.ts');
-const NON_GAME_ROUTES = new Set(['api', 'warmup']);
+// bounty-racing: not launched yet and ~4 MB — every player's app would fetch it at startup.
+const NON_GAME_ROUTES = new Set(['api', 'warmup', 'bounty-racing']);
 const SRC_EXT = ['.ts', '.tsx', '.js', '.jsx', '.mjs'];
 const STYLE_EXT = ['.css'];
 const CHECK = process.argv.includes('--check');

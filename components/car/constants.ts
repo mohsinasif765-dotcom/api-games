@@ -178,7 +178,7 @@ export function pickWinRingIndex(brandId: string): number {
 export function chipFaceForAmount(amount: number): string {
   const exact = CHIPS.find((c) => c.amount === amount);
   if (exact) return exact.face;
-  let best = CHIPS[0];
+  let best: (typeof CHIPS)[number] = CHIPS[0];
   for (const c of CHIPS) {
     if (c.amount <= amount) best = c;
   }

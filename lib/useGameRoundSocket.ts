@@ -48,6 +48,8 @@ export function useGameRoundSocket({
   const lastStatusRef = useRef<string | null>(null);
   const lastRoundIdRef = useRef<string | null>(null);
   const lastPhaseKeyRef = useRef('');
+  /** Rounds already left behind: a stale poll or cached row must not bring them back. */
+  const pastRoundsRef = useRef<string[]>([]);
   const skewMsRef = useRef(0);
   const endsAtMsRef = useRef<number | null>(null);
   const callbacksRef = useRef({ onRound, onBetting, onSpinning });
@@ -85,6 +87,20 @@ export function useGameRoundSocket({
       const seq = Number(snap.seq || 0);
       if (!force && seq > 0 && seq <= lastSeqRef.current) return;
       if (seq > 0) lastSeqRef.current = seq;
+
+      const snapRoundId = snap.round_id || '';
+      if (snapRoundId && pastRoundsRef.current.includes(snapRoundId)) return;
+      if (
+        snapRoundId &&
+        snapRoundId === lastRoundIdRef.current &&
+        lastStatusRef.current === 'spinning' &&
+        snap.status === 'betting'
+      ) {
+        return;
+      }
+      if (lastRoundIdRef.current && snapRoundId && snapRoundId !== lastRoundIdRef.current) {
+        pastRoundsRef.current = [lastRoundIdRef.current, ...pastRoundsRef.current].slice(0, 8);
+      }
 
       const key = phaseKey(snap);
       const phaseChanged = key !== lastPhaseKeyRef.current;
@@ -134,18 +150,6 @@ export function useGameRoundSocket({
   useEffect(() => {
     if (!enabled || !slug) return;
 
-    // API-key / Zuvo mode: ignore legacy Rave Star realtime gateway (wrong DB).
-    const usingApiKey =
-      typeof window !== 'undefined' &&
-      !!(
-        new URLSearchParams(window.location.search).get('apiKey') ||
-        window.sessionStorage.getItem('game_api_key')
-      );
-    if (usingApiKey) {
-      setConnected(false);
-      return;
-    }
-
     const token = getAuthTokenFromUrl();
     const socket = getGameSocket(token);
 
@@ -178,25 +182,27 @@ export function useGameRoundSocket({
     };
   }, [slug, enabled, applySnapshot]);
 
-  // Zuvo / API-key mode: Rave Star socket may connect but won't see our DB rounds.
-  // Always poll local gateway so betting → spinning → next round drives the UI.
-  useEffect(() => {
-    if (!enabled || !slug) return;
-    let cancelled = false;
-    let polling = false;
+  // HTTP poll: the only source while the socket is down, a slow safety net
+  // while it is up (phase changes are pushed).
+  const lastPollAtRef = useRef(0);
+  const pollingRef = useRef(false);
+  const connectedRef = useRef(false);
+  connectedRef.current = connected;
 
-    const poll = async () => {
-      if (polling || cancelled) return;
-      polling = true;
-      try {
-        const res = await fetchGameRound(slug);
-        if (cancelled || !res.ok || !res.data.round) return;
-        const r = res.data.round as Record<string, unknown>;
-        const status = (r.status as string) || null;
-        const bettingEnds = (r.betting_ends_at as string) || null;
-        const spinningEnds = (r.spinning_ends_at as string) || null;
-        const roundEnds = (r.round_ends_at as string) || null;
-        const snap: GameLiveSnapshot = {
+  const pollNow = useCallback(async () => {
+    if (!slug || pollingRef.current) return;
+    pollingRef.current = true;
+    lastPollAtRef.current = Date.now();
+    try {
+      const res = await fetchGameRound(slug);
+      if (!res.ok || !res.data.round) return;
+      const r = res.data.round as Record<string, unknown>;
+      const status = (r.status as string) || null;
+      const bettingEnds = (r.betting_ends_at as string) || null;
+      const spinningEnds = (r.spinning_ends_at as string) || null;
+      const roundEnds = (r.round_ends_at as string) || null;
+      applySnapshot(
+        {
           slug,
           round_id: (r.id as string) || null,
           status,
@@ -214,23 +220,31 @@ export function useGameRoundSocket({
           server_now: res.data.server_now,
           seq: 0,
           game_id: res.data.game_id || null,
-        };
-        applySnapshot(snap, false);
-      } finally {
-        polling = false;
-      }
-    };
+        },
+        false,
+      );
+    } finally {
+      pollingRef.current = false;
+    }
+  }, [slug, applySnapshot]);
 
-    void poll();
+  useEffect(() => {
+    if (!enabled || !slug) return;
+    void pollNow();
     const id = window.setInterval(() => {
-      void poll();
+      if (document.hidden) return;
+      if (connectedRef.current && Date.now() - lastPollAtRef.current < 5000) return;
+      void pollNow();
     }, 1000);
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
+    const onVisible = () => {
+      if (!document.hidden) void pollNow();
     };
-  }, [slug, enabled, applySnapshot]);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [slug, enabled, pollNow]);
 
   // Seed clock from initial DB round when socket not yet connected
   const seedClockFromRound = useCallback(
@@ -256,6 +270,7 @@ export function useGameRoundSocket({
     clock: { endsAtMsRef, skewMsRef },
     clockActive: snapshot?.status === 'betting' || false,
     seedClockFromRound,
+    pollNow,
     round: snapshotToRound(snapshot || { slug, empty: true }),
   };
 }

@@ -25,7 +25,8 @@ type CarWheelProps = {
   placedChips?: PlacedChip[];
   winningBrand: CarBrand | null;
   isSpinning: boolean;
-  spinIndex?: number | null;
+  /** Ring spans in order: the spin moves the highlight on these directly (no re-render per step). */
+  ringRefs: RefObject<(HTMLSpanElement | null)[]>;
   winLogoIndex?: number | null;
   lite: boolean;
   roundBetting: boolean;
@@ -40,8 +41,9 @@ function CarWheelInner({
   placedChips = [],
   winningBrand,
   isSpinning,
-  spinIndex = null,
+  ringRefs,
   winLogoIndex = null,
+  lite,
   roundBetting,
   onBet,
   brandRefs,
@@ -152,15 +154,15 @@ function CarWheelInner({
           const rad = (deg * Math.PI) / 180;
           const x = 50 + Math.cos(rad) * RING_LOGO_RADIUS_PCT;
           const y = 50 + Math.sin(rad) * RING_LOGO_RADIUS_PCT;
-          const active = isSpinning && spinIndex === index;
           const winner =
             !isSpinning && winLogoIndex === index && !!winId;
           return (
             <span
               key={icon.id}
-              className={`${styles.ringLogo} ${
-                active ? styles.ringLogoActive : ''
-              } ${winner ? styles.ringLogoWinner : ''}`}
+              ref={(el) => {
+                ringRefs.current[index] = el;
+              }}
+              className={`${styles.ringLogo} ${winner ? styles.ringLogoWinner : ''}`}
               style={{
                 left: `${x}%`,
                 top: `${y}%`,
@@ -181,7 +183,7 @@ function CarWheelInner({
         src="/assets/goole-fream.png"
         alt=""
         className={`${styles.goldFrame} ${
-          roundBetting ? styles.wheelFramePulse : ''
+          roundBetting && !lite ? styles.wheelFramePulse : ''
         }`}
         draggable={false}
       />

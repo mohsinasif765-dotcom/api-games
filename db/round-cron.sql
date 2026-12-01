@@ -561,20 +561,18 @@ BEGIN
     WHERE id = rnd.id;
 
     bet_secs := COALESCE((rnd.meta->>'betting_seconds')::int, 30);
-    -- A newer betting round can already exist if two ticks overlapped.
-    -- Do not open a second one. Give the open round a full window so the
-    -- next clock starts after the spin, not halfway through.
-    IF EXISTS (
+    -- Never open a second round next to one that is already open (overlapping
+    -- ticks). Scoped to the round's OWN tenant: shared (global) games run one
+    -- independent chain per tenant, and a check by game alone kills every
+    -- other tenant's chain (their game freezes).
+    IF NOT EXISTS (
       SELECT 1 FROM game_rounds gr2
       WHERE gr2.game_id = rnd.game_id
         AND gr2.status <> 'finished'
         AND gr2.id <> rnd.id
+        AND COALESCE(gr2.tenant_id, rnd.cfg_tenant)
+            IS NOT DISTINCT FROM COALESCE(rnd.tenant_id, rnd.cfg_tenant)
     ) THEN
-      UPDATE game_rounds
-      SET betting_ends_at = now() + make_interval(secs => bet_secs)
-      WHERE game_id = rnd.game_id
-        AND status = 'betting';
-    ELSE
       INSERT INTO game_rounds (game_id, tenant_id, status, betting_ends_at, pot)
       VALUES (
         rnd.game_id,
