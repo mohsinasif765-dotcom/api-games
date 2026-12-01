@@ -1,4 +1,5 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { getAuthUser } from '@/lib/supabase';
 import { getSupabase } from '@/lib/supabaseLazy';
 import { getBetsInFlight, placeBetUnified } from '@/lib/placeBet';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
@@ -6,7 +7,7 @@ import {
   bootstrapPlayerSession,
   usingApiKeyAuth,
 } from '@/lib/bootstrapPlayerSession';
-import { fetchBalanceRank, fetchGameRound } from '@/lib/game-api-client';
+import { fetchBalanceRank, fetchGameRound, tickGameRounds } from '@/lib/game-api-client';
 import {
   GameLiveSnapshot,
   getAuthTokenFromUrl,
@@ -187,6 +188,9 @@ export class TeenPattiController {
   private settleHoldUntil = 0;
   private pendingBettingPhase = false;
   private bettingHoldTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Last time we asked the server to close betting so the win cards can start. */
+  private tickAt = 0;
+  private tickInFlight = false;
   private endsAtMs: number | null = null;
   private skewMs = 0;
   private lastSeq = 0;
@@ -312,7 +316,7 @@ export class TeenPattiController {
         const supabase = await getSupabase();
         const {
           data: { user: existing },
-        } = await supabase.auth.getUser();
+        } = await getAuthUser(supabase);
         user = existing;
       }
       if (user) {
@@ -1030,10 +1034,14 @@ export class TeenPattiController {
         .reduce((s, c) => s + c.amount, 0);
       if (localMineTotal > serverMineTotal) {
         let gap = localMineTotal - serverMineTotal;
+        const existingIds = new Set((chips[opt] || []).map((c) => c.id));
         for (let i = localMine.length - 1; i >= 0 && gap > 0; i--) {
           const piece = localMine[i];
-          if (gap >= piece.amount) {
+          if (gap >= piece.amount && !existingIds.has(piece.id)) {
             chips[opt] = [...(chips[opt] || []), piece].slice(-24);
+            existingIds.add(piece.id);
+            gap -= piece.amount;
+          } else if (gap >= piece.amount && existingIds.has(piece.id)) {
             gap -= piece.amount;
           }
         }
@@ -1154,6 +1162,10 @@ export class TeenPattiController {
       // Freeze stakes/balance the moment the guessing clock locks — before cards.
       if (sec <= 3 && this.currentRound?.status === 'betting') {
         this.freezeBetsForReveal();
+      }
+      // Clock is 00 — don't wait on cron before the win cards flip.
+      if (sec <= 0 && this.currentRound?.status === 'betting' && this.currentRound.id) {
+        void this.pullSpinNow(this.currentRound.id);
       }
       // Near lock / at zero — refresh so HUD doesn't keep accepting taps.
       if (
@@ -1278,6 +1290,27 @@ export class TeenPattiController {
       )
       .subscribe();
     });
+  }
+
+  /** Clock hit 00 while the server is still betting — flip the round now. */
+  private pullSpinNow(roundId: string) {
+    if (this.destroyed || this.isSpinning || this.spinningForRound === roundId) return;
+    // Read the round immediately. Tick runs beside it so the cards are not
+    // stuck behind a slow POST.
+    void this.pollRoundFromDb();
+    if (this.tickInFlight || Date.now() - this.tickAt < 900) return;
+    this.tickAt = Date.now();
+    this.tickInFlight = true;
+    void tickGameRounds(GAME_SLUG)
+      .catch(() => {
+        // The next poll still picks up the cron flip.
+      })
+      .finally(() => {
+        this.tickInFlight = false;
+        if (this.destroyed) return;
+        this.lastDbPollAt = 0;
+        void this.pollRoundFromDb();
+      });
   }
 
   private async pollRoundFromDb() {
@@ -1666,8 +1699,8 @@ export class TeenPattiController {
     const spinningStartedAt = now;
     // Align settlement with shared reveal timeline (RESULT → WINNER_HIGHLIGHT).
     const SETTLEMENT_AT_MS = settlementAtMs();
-    // Hold table wipe through gold-frame window (matches winnerHighlightMs).
-    const CELEBRATION_HOLD_MS = 4000;
+    // Hold table wipe through the short gold-frame window.
+    const CELEBRATION_HOLD_MS = 1600;
 
     this.emit('spinStart', {
       winnerId: resolved,
@@ -1703,7 +1736,7 @@ export class TeenPattiController {
         // server pays (FLOOR(amount × mult) per bet; chips are 1K multiples).
         let winCoins = await withTimeout(
           this.fetchOwnWinCoins(settleRoundId, resolved, userBetOnWinner, mult),
-          1200,
+          400,
           payoutFor(userBetOnWinner, mult),
         );
         // If server row not ready yet, keep local estimate for bettors.
@@ -1749,17 +1782,7 @@ export class TeenPattiController {
           }
         }
 
-        let topWinners = await withTimeout(topPromise, 1500, [] as RoundTopWinner[]);
-        if (!this.destroyed && topWinners.length === 0) {
-          await new Promise((r) => window.setTimeout(r, 400));
-          if (!this.destroyed) {
-            topWinners = await withTimeout(
-              this.fetchTopWinners(settleRoundId, resolved),
-              1500,
-              [] as RoundTopWinner[],
-            );
-          }
-        }
+        const topWinners = await withTimeout(topPromise, 400, [] as RoundTopWinner[]);
 
         if (this.destroyed) return;
         this.emit('spinComplete', {

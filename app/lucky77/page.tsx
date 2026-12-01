@@ -39,6 +39,12 @@ export default function Lucky777Page() {
     let game: import('phaser').Game | null = null;
     let instance: Lucky777Controller | null = null;
     let offProgress: (() => void) | null = null;
+    const failsafe = window.setTimeout(() => {
+      if (!destroyed) {
+        setLoadProgress(100);
+        setSplash(false);
+      }
+    }, 6000);
 
     const boot = async () => {
       const params = new URLSearchParams(window.location.search);
@@ -61,22 +67,27 @@ export default function Lucky777Page() {
         }
       });
       setController(instance);
-      await instance.start();
+      const started = instance.start().catch((err) => {
+        console.error('[lucky77] start failed', err);
+      });
 
-      await new Promise((r) => requestAnimationFrame(() => r(null)));
-      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      for (let i = 0; i < 20 && !destroyed && !hostRef.current; i++) {
+        await new Promise((r) => requestAnimationFrame(() => r(null)));
+      }
       if (destroyed || !hostRef.current || !instance) return;
 
       game = createLucky777Game({
         parent: hostRef.current,
         controller: instance,
       });
+      await started;
     };
 
     void boot();
 
     return () => {
       destroyed = true;
+      window.clearTimeout(failsafe);
       offProgress?.();
       game?.destroy(true);
       game = null;

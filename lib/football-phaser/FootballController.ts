@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { getAuthUser, supabase } from '@/lib/supabase';
 import { gamePlayerProfile } from '@/lib/gamePlayerProfile';
 import { placeBetUnified } from '@/lib/placeBet';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
@@ -195,7 +195,7 @@ export class FootballController {
       if (!user) {
         const {
           data: { user: existing },
-        } = await supabase.auth.getUser();
+        } = await getAuthUser(supabase);
         user = existing;
       }
       if (user) {
@@ -745,10 +745,17 @@ export class FootballController {
       this.applySocketSnapshot(snap, true);
     const onEvent = (snap: GameLiveSnapshot) =>
       this.applySocketSnapshot(snap, false);
+    let socketWarnOnce = false;
     const onConnectError = (err: Error) => {
       this.socketConnected = false;
       this.emit('socket', false);
-      console.warn('[gameSocket] connect_error:', err?.message || err);
+      if (!socketWarnOnce) {
+        socketWarnOnce = true;
+        console.warn(
+          '[gameSocket] connect timed out — polling fallback',
+          err?.message || err,
+        );
+      }
     };
 
     socket.on('connect', onConnect);

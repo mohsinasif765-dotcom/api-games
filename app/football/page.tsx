@@ -33,6 +33,12 @@ export default function FootballPhaserPage() {
     let game: import('phaser').Game | null = null;
     let instance: FootballController | null = null;
     let offProgress: (() => void) | null = null;
+    const failsafe = window.setTimeout(() => {
+      if (!destroyed) {
+        setLoadProgress(100);
+        setSplash(false);
+      }
+    }, 6000);
 
     const boot = async () => {
       const params = new URLSearchParams(window.location.search);
@@ -61,30 +67,27 @@ export default function FootballPhaserPage() {
         }
       });
       setController(instance);
-      await instance.start();
+      const started = instance.start().catch((err) => {
+        console.error('[football] start failed', err);
+      });
 
-      await new Promise((r) => requestAnimationFrame(() => r(null)));
-      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      for (let i = 0; i < 20 && !destroyed && !hostRef.current; i++) {
+        await new Promise((r) => requestAnimationFrame(() => r(null)));
+      }
       if (destroyed || !hostRef.current || !instance) return;
 
       game = createFootballGame({
         parent: hostRef.current,
         controller: instance,
       });
-
-      // Failsafe: never leave splash stuck if progress events were missed
-      window.setTimeout(() => {
-        if (!destroyed) {
-          setLoadProgress((p) => (p < 100 ? 100 : p));
-          setSplash(false);
-        }
-      }, 8000);
+      await started;
     };
 
     void boot();
 
     return () => {
       destroyed = true;
+      window.clearTimeout(failsafe);
       offProgress?.();
       game?.destroy(true);
       game = null;

@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { getAuthUser, supabase } from '@/lib/supabase';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
 import { getAuthTokenFromUrl } from '@/lib/gameGateway';
 import { reportGameWin } from '@/lib/flutter-bridge';
@@ -76,7 +76,7 @@ export class LordOfOlympusController {
     const token = getAuthTokenFromUrl();
     await applyWebViewAccessToken(token);
 
-    const { data } = await supabase.auth.getUser();
+    const { data } = await getAuthUser(supabase);
     this.userId = data.user?.id ?? null;
     this.balance = this.userId ? (await fetchUserCoins(this.userId)) ?? 0 : 0;
 

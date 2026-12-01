@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+import { getAuthUser, supabase } from '@/lib/supabase';
 import { placeBetUnified } from '@/lib/placeBet';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
 import {
@@ -201,7 +201,7 @@ export class Lucky77Controller {
       if (!user) {
         const {
           data: { user: existing },
-        } = await supabase.auth.getUser();
+        } = await getAuthUser(supabase);
         user = existing;
       }
       if (user) {

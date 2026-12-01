@@ -1,4 +1,5 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import { getAuthUser } from '@/lib/supabase';
 import { getSupabase } from '@/lib/supabaseLazy';
 import { placeBetUnified } from '@/lib/placeBet';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
@@ -209,7 +210,7 @@ export class GreedyKingController {
         const supabase = await getSupabase();
         const {
           data: { user: existing },
-        } = await supabase.auth.getUser();
+        } = await getAuthUser(supabase);
         user = existing;
       }
       if (user) {

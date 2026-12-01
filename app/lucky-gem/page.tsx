@@ -24,6 +24,12 @@ export default function LuckyGemPage() {
     let destroyed = false;
     let game: import('phaser').Game | null = null;
     let controller: { destroy: () => void } | null = null;
+    const failsafe = window.setTimeout(() => {
+      if (!destroyed) {
+        setProgress(100);
+        setShowSplash(false);
+      }
+    }, 6000);
 
     const boot = async () => {
       const params = new URLSearchParams(window.location.search);
@@ -41,7 +47,9 @@ export default function LuckyGemPage() {
 
       const ctrl = new LuckyGemController();
       controller = ctrl;
-      await ctrl.start();
+      const started = ctrl.start().catch((err) => {
+        console.error('[lucky-gem] start failed', err);
+      });
 
       if (destroyed || !hostRef.current) {
         ctrl.destroy();
@@ -62,12 +70,14 @@ export default function LuckyGemPage() {
           }, 420);
         },
       });
+      await started;
     };
 
     void boot();
 
     return () => {
       destroyed = true;
+      window.clearTimeout(failsafe);
       game?.destroy(true);
       game = null;
       controller?.destroy();

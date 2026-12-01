@@ -19,7 +19,7 @@ import {
   VolumeX,
   TrendingUp
 } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { getAuthUser, supabase } from '@/lib/supabase';
 import { applyWebViewAccessToken } from '@/lib/webview-auth';
 import { useRouter } from 'next/navigation';
 import Lottie from 'lottie-react';
@@ -265,9 +265,15 @@ export default function PizzaGamePage() {
 
   // --- Auth & Init ---
   useEffect(() => {
+    const splashTimer = window.setTimeout(() => setShowSplash(false), 4000);
     const init = async () => {
       setAuthStatus("Checking Session...");
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { session } } = await Promise.race([
+        supabase.auth.getSession(),
+        new Promise<{ data: { session: null } }>((resolve) => {
+          window.setTimeout(() => resolve({ data: { session: null } }), 2500);
+        }),
+      ]);
 
       const searchParams = new URLSearchParams(window.location.search);
       const token = searchParams.get('token');
@@ -277,7 +283,7 @@ export default function PizzaGamePage() {
         await applyWebViewAccessToken(token);
       }
 
-      const { data: { user } } = await supabase.auth.getUser();
+      const { data: { user } } = await getAuthUser(supabase);
       if (user) {
         setUserId(user.id);
         setAuthStatus("Ready");
@@ -348,6 +354,7 @@ export default function PizzaGamePage() {
       }, 150);
     };
     init();
+    return () => window.clearTimeout(splashTimer);
   }, []);
 
   // --- Socket primary for rounds; bets still via Supabase ---

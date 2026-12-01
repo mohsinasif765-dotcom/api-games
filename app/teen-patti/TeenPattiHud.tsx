@@ -309,6 +309,22 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
   const pendingResultRef = useRef<ControllerEvents['spinComplete'] | null>(
     null,
   );
+  const winPopupTimerRef = useRef<number | null>(null);
+  const showWinRef = useRef<(payload: ControllerEvents['spinComplete']) => void>(
+    () => {},
+  );
+  showWinRef.current = (payload) => {
+    if (!payload || payload.winCoins <= 0) return;
+    pendingResultRef.current = null;
+    if (winPopupTimerRef.current) window.clearTimeout(winPopupTimerRef.current);
+    setResult(payload);
+    setWinPopup(payload);
+    winPopupTimerRef.current = window.setTimeout(() => {
+      setResult(null);
+      setWinPopup(null);
+      winPopupTimerRef.current = null;
+    }, 2200);
+  };
 
   if (!animCtrlRef.current) {
     animCtrlRef.current = new RoundAnimationController(
@@ -326,8 +342,14 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
     return ctrl.subscribe((snap) => {
       setAnimSnap(snap);
       setHandWinnerId(snap.handWinnerPanelId);
+      const prevPhase = prevAnimPhaseRef.current;
+      const winnerOn =
+        snap.phase === 'RESULT' || snap.phase === 'WINNER_HIGHLIGHT';
+      if (winnerOn && prevPhase !== snap.phase && pendingResultRef.current) {
+        showWinRef.current(pendingResultRef.current);
+      }
       if (
-        prevAnimPhaseRef.current === 'WINNER_HIGHLIGHT' &&
+        prevPhase === 'WINNER_HIGHLIGHT' &&
         (snap.phase === 'SELECTING' ||
           snap.phase === 'WAITING' ||
           snap.phase === 'RESET')
@@ -339,20 +361,11 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
         setOptionPots({});
         setTableChips({});
         setLiveBettors([]);
-        // Keep lastWinnerId sticky on NEW badge until the next win replaces it.
-        // Win popup AFTER gold frame — never cover the panels mid-reveal.
+        // Popup should already be up with the gold frame. If the payout
+        // arrived late, show it now instead of waiting another round.
         const pending = pendingResultRef.current;
-        pendingResultRef.current = null;
         if (pending && pending.winCoins > 0) {
-          setResult(pending);
-          setWinPopup(pending);
-          window.setTimeout(() => {
-            setResult(null);
-            setWinPopup(null);
-          }, 3400);
-        } else {
-          setResult(null);
-          setWinPopup(null);
+          showWinRef.current(pending);
         }
       }
       prevAnimPhaseRef.current = snap.phase;
@@ -506,8 +519,12 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
         if (payload.topWinners?.length) {
           setTopScorers(payload.topWinners.slice(0, 6));
         }
-        // Queue only — full-screen modal was covering the gold win frame.
-        pendingResultRef.current = payload;
+        // Show with the gold frame. Don't wait for the frame to finish.
+        const snap = animCtrlRef.current?.snapshot();
+        const winnerOn =
+          snap?.phase === 'RESULT' || snap?.phase === 'WINNER_HIGHLIGHT';
+        if (winnerOn) showWinRef.current(payload);
+        else pendingResultRef.current = payload;
       }),
       controller.on('bettingCleared', () => {
         setSpinning(false);
@@ -1171,7 +1188,7 @@ export function TeenPattiHud({ controller, canvasHostRef }: Props) {
                         return (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
-                            key={piece.id}
+                            key={`${piece.id}-${i}`}
                             src={piece.src}
                             alt=""
                             className={styles.boxChip}

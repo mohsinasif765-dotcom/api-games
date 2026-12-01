@@ -16,16 +16,16 @@ export type RevealTimingConfig = {
 };
 
 /**
- * Snappy professional pace: three panels still flip separately (clear
- * left→mid→right beats), but the whole reveal finishes ~1.8s instead of ~3.3s.
+ * Cards flip left→right in one quick beat. The win ribbon and gold frame
+ * land as soon as the last panel is face-up (~0.6s), not after a long hold.
  */
 export const DEFAULT_REVEAL_TIMING: RevealTimingConfig = {
-  panelRevealAtMs: [160, 480, 800],
-  flipMs: 260,
-  comparingMs: 260,
-  resultMs: 360,
-  /** Gold frame hold — short enough to feel fast, long enough to read. */
-  winnerHighlightMs: 3800,
+  panelRevealAtMs: [70, 190, 310],
+  flipMs: 140,
+  comparingMs: 60,
+  resultMs: 40,
+  /** Gold frame stays long enough to read the winning hand. */
+  winnerHighlightMs: 1400,
 };
 
 /** ms from spin start until RESULT/WINNER_HIGHLIGHT (settle SFX / credit). */
