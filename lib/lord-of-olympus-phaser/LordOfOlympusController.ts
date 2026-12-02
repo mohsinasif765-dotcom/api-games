@@ -25,6 +25,7 @@ export type ControllerEvents = {
   bet: number;
   toast: string;
   muted: boolean;
+  rules: true;
   fast: boolean;
   spinning: boolean;
   spinStart: {
@@ -45,10 +46,14 @@ export class LordOfOlympusController {
   balance = 0;
   bet: number = BET_STEPS[2]!; // 1000
   isMuted = false;
+  musicOn = true;
+  soundOn = true;
+  records: { at: number; bet: number; win: number }[] = [];
   isFast = false;
   isSpinning = false;
   private destroyed = false;
   private _pendingResult: ControllerEvents['spinComplete'] | null = null;
+  private music: HTMLAudioElement | null = null;
 
   on<K extends keyof ControllerEvents>(
     event: K,
@@ -80,6 +85,8 @@ export class LordOfOlympusController {
     this.userId = data.user?.id ?? null;
     this.balance = this.userId ? (await fetchUserCoins(this.userId)) ?? 0 : 0;
 
+    this.loadPrefs();
+
     this.emit('ready', {
       userId: this.userId,
       balance: this.balance,
@@ -89,16 +96,99 @@ export class LordOfOlympusController {
 
   destroy() {
     this.destroyed = true;
+    this.music?.pause();
+    this.music = null;
     this.listeners.clear();
   }
 
   unlockAudio() {
-    // reserved for SFX unlock
+    if (this.musicOn) this.startMusic();
   }
 
   toggleMute() {
-    this.isMuted = !this.isMuted;
+    this.soundOn = !this.soundOn;
+    this.isMuted = !this.soundOn;
     this.emit('muted', this.isMuted);
+    this.savePrefs();
+  }
+
+  setMusic(on: boolean) {
+    this.musicOn = on;
+    if (on) this.startMusic();
+    else this.music?.pause();
+    this.savePrefs();
+  }
+
+  setSound(on: boolean) {
+    this.soundOn = on;
+    this.isMuted = !on;
+    this.emit('muted', this.isMuted);
+    this.savePrefs();
+    if (on) this.playSfx('/fruit-party/sounds/chip_select.mp3');
+  }
+
+  openRules() {
+    this.emit('rules', true);
+  }
+
+  playSfx(src: string) {
+    if (!this.soundOn || this.destroyed || typeof window === 'undefined') return;
+    const audio = new Audio(src);
+    audio.volume = 0.45;
+    void audio.play().catch(() => {});
+  }
+
+  pushRecord(bet: number, win: number) {
+    this.records.unshift({ at: Date.now(), bet, win: Math.max(0, Math.round(win)) });
+    this.records = this.records.slice(0, 12);
+    this.savePrefs();
+  }
+
+  private startMusic() {
+    if (!this.musicOn || this.destroyed || typeof window === 'undefined') return;
+    if (!this.music) {
+      this.music = new Audio('/teen-patti/sounds/bgm.mp3');
+      this.music.loop = true;
+      this.music.volume = 0.28;
+    }
+    void this.music.play().catch(() => {});
+  }
+
+  private loadPrefs() {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem('lord-olympus-menu');
+      if (!raw) return;
+      const saved = JSON.parse(raw) as {
+        musicOn?: boolean;
+        soundOn?: boolean;
+        records?: { at: number; bet: number; win: number }[];
+      };
+      if (typeof saved.musicOn === 'boolean') this.musicOn = saved.musicOn;
+      if (typeof saved.soundOn === 'boolean') {
+        this.soundOn = saved.soundOn;
+        this.isMuted = !saved.soundOn;
+      }
+      if (Array.isArray(saved.records)) this.records = saved.records.slice(0, 12);
+    } catch {
+      /* ignore a bad saved menu */
+    }
+  }
+
+  private savePrefs() {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        'lord-olympus-menu',
+        JSON.stringify({
+          musicOn: this.musicOn,
+          soundOn: this.soundOn,
+          records: this.records,
+        }),
+      );
+    } catch {
+      /* private mode can block storage */
+    }
   }
 
   toggleFast() {
@@ -190,6 +280,7 @@ export class LordOfOlympusController {
       });
     }
 
+    this.pushRecord(this.bet, result.totalWin);
     this.emit('spinComplete', result);
     this.isSpinning = false;
     this.emit('spinning', false);

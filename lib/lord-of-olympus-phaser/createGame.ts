@@ -25,8 +25,9 @@ export function createLordOfOlympusGame({
     backgroundColor: '#1a0a2e',
     scene: [BootScene, MainScene],
     scale: {
-      // Full mobile width in Flutter bottom sheet (FIT left empty sides)
-      mode: Phaser.Scale.ENVELOP,
+      // Fit the whole portrait game inside the phone screen. ENVELOP cropped
+      // the top off when the window was wider than the game.
+      mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
       width: GAME_WIDTH,
       height: GAME_HEIGHT,

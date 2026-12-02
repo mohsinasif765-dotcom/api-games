@@ -74,8 +74,8 @@ export class MainScene extends Phaser.Scene {
   private ctrl!: LordOfOlympusController;
   private unsubs: Array<() => void> = [];
 
-  private balanceText!: Phaser.GameObjects.Text;
-  private betText!: Phaser.GameObjects.Text;
+  private balanceText: Phaser.GameObjects.Text | null = null;
+  private betText: Phaser.GameObjects.Text | null = null;
   private winText!: Phaser.GameObjects.Text;
   private toastText!: Phaser.GameObjects.Text;
   private doubleBetText!: Phaser.GameObjects.Text;
@@ -84,9 +84,6 @@ export class MainScene extends Phaser.Scene {
   private winSymLabel!: Phaser.GameObjects.Text;
   private winSymCount!: Phaser.GameObjects.Text;
   private winSymSize = 64;
-  private spinBtn!: Phaser.GameObjects.Container;
-  private fastBtn!: Phaser.GameObjects.Container;
-  private muteBtn!: Phaser.GameObjects.Image;
   private doubleChanceOn = false;
   private doubleToggleGfx!: Phaser.GameObjects.Graphics;
   private doubleToggleLabel!: Phaser.GameObjects.Text;
@@ -99,6 +96,13 @@ export class MainScene extends Phaser.Scene {
   private pendingClusterWins: ClusterWin[] = [];
   private landing = false;
   private resultPopup: Phaser.GameObjects.Container | null = null;
+  private menuOpen = false;
+  private menuRoot: Phaser.GameObjects.Container | null = null;
+  private menuBlocker: Phaser.GameObjects.Rectangle | null = null;
+  private musicToggleGfx: Phaser.GameObjects.Graphics | null = null;
+  private soundToggleGfx: Phaser.GameObjects.Graphics | null = null;
+  private sheet: Phaser.GameObjects.Container | null = null;
+  private sheetBlocker: Phaser.GameObjects.Rectangle | null = null;
 
   constructor() {
     super('MainScene');
@@ -136,7 +140,7 @@ export class MainScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown());
   }
 
-  /** Full-bleed temple sky (Zeus placed after frame so it sits just above it). */
+  /** Full-bleed temple sky behind the reel frame. */
   private buildAtmosphere(width: number, height: number) {
     const sky = this.add.image(width / 2, height * 0.45, 'game_bg').setDepth(0);
     sky.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
@@ -149,23 +153,39 @@ export class MainScene extends Phaser.Scene {
       .setDepth(0.5);
   }
 
+  /** Zeus stands in the sky, feet tucked behind the reel frame. */
   private placeZeus(width: number, layout: FrameLayout) {
-    const zeus = this.add.image(width / 2, 0, 'zeus_bust').setDepth(1);
+    const zeus = this.add.image(width / 2, 0, 'zeus_character').setDepth(1);
     zeus.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
     zeus.setOrigin(0.5, 1);
-    const zw = width * 0.78;
-    const zh = zw * (zeus.height / zeus.width);
+    const foot = layout.top + layout.fh * 0.05;
+    const headRoom = 118;
+    const maxH = Math.max(200, foot - headRoom);
+    const maxW = width * 0.7;
+    let zh = maxH;
+    let zw = zh * (704 / 960);
+    if (zw > maxW) {
+      zw = maxW;
+      zh = zw * (960 / 704);
+    }
     zeus.setDisplaySize(zw, zh);
-    // Peek just above the gold frame
-    zeus.setPosition(width / 2, layout.top + layout.fh * 0.04);
+    const drop = 56;
+    zeus.setPosition(width / 2, foot + drop);
+    this.tweens.add({
+      targets: zeus,
+      y: foot + drop + 46,
+      duration: 1400,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
   }
 
   private placeFrame(width: number, height: number): FrameLayout {
     const frame = this.add.image(0, 0, 'main_frame').setDepth(2);
     frame.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
 
-    // Full width, pinned above the yellow footer (room WebView bottom sheet)
-    const footerReserve = height * 0.095;
+    const footerReserve = height * 0.105;
     const targetW = width * 0.985;
     const maxH = height * 0.78;
     const scale = Math.min(targetW / frame.width, maxH / frame.height);
@@ -405,7 +425,7 @@ export class MainScene extends Phaser.Scene {
     // —— Win bar ——
     this.winText = crisp(
       this.add
-        .text(bar.cx, bar.cy, '0 Win', {
+        .text(bar.cx, bar.cy, '0', {
           fontFamily: 'Arial, Helvetica, sans-serif',
           fontSize: '26px',
           color: '#FFFFFF',
@@ -447,22 +467,31 @@ export class MainScene extends Phaser.Scene {
   }
 
   private buildChrome(width: number) {
-    // Gold square home / menu like reference
-    const home = this.makeGoldSquareBtn(48, 48, '←', () => {
-      if (typeof window !== 'undefined') window.history.back();
-    });
-    home.setDepth(50);
-
-    this.muteBtn = this.add
-      .image(width - 48, 48, 'speaker_btn')
-      .setDisplaySize(48, 48)
+    const backW = 92;
+    const backH = Math.round(backW * (384 / 346));
+    const back = this.add
+      .image(18 + backW / 2, 18 + backH / 2, 'back_btn')
+      .setDisplaySize(backW, backH)
       .setInteractive({ useHandCursor: true })
       .setDepth(50);
-    this.muteBtn.on('pointerdown', () => {
-      this.ctrl.unlockAudio();
-      this.ctrl.toggleMute();
-      this.muteBtn.setAlpha(this.ctrl.isMuted ? 0.45 : 1);
+    back.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    back.on('pointerdown', () => {
+      if (typeof window !== 'undefined') window.history.back();
     });
+
+    const menuW = 92;
+    const menuH = Math.round(menuW * (371 / 342));
+    const menu = this.add
+      .image(width - 18 - menuW / 2, 18 + menuH / 2, 'menu_btn')
+      .setDisplaySize(menuW, menuH)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(100);
+    menu.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    menu.on('pointerdown', () => {
+      this.ctrl.unlockAudio();
+      this.setMenu(!this.menuOpen);
+    });
+    this.buildMenu(width);
 
     this.toastText = crisp(
       this.add
@@ -480,214 +509,335 @@ export class MainScene extends Phaser.Scene {
     );
   }
 
-  private makeGoldSquareBtn(x: number, y: number, label: string, onClick: () => void) {
-    const c = this.add.container(x, y);
+  private buildMenu(width: number) {
+    const panelW = 330;
+    const panelH = 300;
+    const right = width - 12;
+    const top = 118;
+    const left = right - panelW;
+
+    const blocker = this.add
+      .rectangle(width / 2, 720, width, 1440, 0x000000, 0.001)
+      .setDepth(91)
+      .setVisible(false);
+    blocker.on('pointerdown', () => this.setMenu(false));
+    this.menuBlocker = blocker;
+
+    const root = this.add.container(0, 0).setDepth(92).setVisible(false);
+    this.menuRoot = root;
+
     const g = this.add.graphics();
-    g.fillStyle(0xf5d76e, 1);
-    g.fillRoundedRect(-26, -26, 52, 52, 10);
-    g.lineStyle(2, 0xfff8e1, 0.9);
-    g.strokeRoundedRect(-26, -26, 52, 52, 10);
-    const t = crisp(
-      this.add
-        .text(0, -1, label, {
-          fontFamily: 'Arial, Helvetica, sans-serif',
-          fontSize: '26px',
-          color: '#3a1800',
-          fontStyle: 'bold',
-        })
-        .setOrigin(0.5),
-    );
-    const hit = this.add
-      .rectangle(0, 0, 52, 52, 0xffffff, 0.001)
-      .setInteractive({ useHandCursor: true });
-    hit.on('pointerdown', onClick);
-    c.add([g, t, hit]);
-    return c;
+    g.fillStyle(0x4a1230, 0.97);
+    g.fillRoundedRect(left, top, panelW, panelH, 22);
+    g.lineStyle(4, 0xe6b34a, 1);
+    g.strokeRoundedRect(left, top, panelW, panelH, 22);
+    g.fillStyle(0x4a1230, 1);
+    g.fillRoundedRect(right - 86, top - 18, 70, 28, 10);
+    root.add(g);
+
+    const div = this.add.graphics();
+    div.lineStyle(2, 0xe6b34a, 0.45);
+    for (const y of [top + 78, top + 150, top + 222]) {
+      div.lineBetween(left + 22, y, right - 22, y);
+    }
+    root.add(div);
+
+    const rows: { label: string; y: number; action: 'music' | 'sound' | 'records' | 'rules' }[] = [
+      { label: 'MUSIC', y: top + 42, action: 'music' },
+      { label: 'SOUND', y: top + 114, action: 'sound' },
+      { label: 'RECORDS', y: top + 186, action: 'records' },
+      { label: 'RULES', y: top + 258, action: 'rules' },
+    ];
+
+    for (const row of rows) {
+      root.add(
+        crisp(
+          this.add
+            .text(left + 28, row.y, row.label, {
+              fontFamily: 'Arial Black, Arial, Helvetica, sans-serif',
+              fontSize: '28px',
+              color: '#F5C542',
+            })
+            .setOrigin(0, 0.5),
+        ),
+      );
+      const hit = this.add
+        .rectangle(left + panelW / 2, row.y, panelW - 20, 66, 0xffffff, 0.001)
+        .setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', () => this.onMenuAction(row.action));
+      root.add(hit);
+    }
+
+    this.musicToggleGfx = this.add.graphics();
+    this.soundToggleGfx = this.add.graphics();
+    root.add(this.musicToggleGfx);
+    root.add(this.soundToggleGfx);
+    this.paintToggle(this.musicToggleGfx, right - 62, rows[0]!.y, this.ctrl.musicOn);
+    this.paintToggle(this.soundToggleGfx, right - 62, rows[1]!.y, this.ctrl.soundOn);
   }
 
-  /** Yellow control dock — balance · bet −/+ · x1 · green SPIN */
-  private buildFooter(width: number, height: number) {
-    const barY = height * 0.935;
-    const dockH = 110;
-
-    const dock = this.add.graphics().setDepth(39);
-    dock.fillGradientStyle(0xffe082, 0xffe082, 0xf9a825, 0xf9a825, 1);
-    dock.fillRoundedRect(10, barY - dockH / 2, width - 20, dockH, 18);
-    dock.lineStyle(2, 0xfff8e1, 0.7);
-    dock.strokeRoundedRect(10, barY - dockH / 2, width - 20, dockH, 18);
-
-    // Balance
-    this.add.image(56, barY - 8, 'chip_gold').setDisplaySize(40, 40).setDepth(41);
-    this.balanceText = crisp(
-      this.add
-        .text(56, barY + 28, '0', {
-          fontFamily: 'Arial, Helvetica, sans-serif',
-          fontSize: '18px',
-          color: '#3a1800',
-          fontStyle: 'bold',
-        })
-        .setOrigin(0.5)
-        .setDepth(41),
-    );
-
-    // Bet − amount +
-    const betCx = width * 0.38;
-    this.makeSquareBtn(betCx - 78, barY, 44, '−', () => this.ctrl.bumpBet(-1));
-    const betPlate = this.add.graphics().setDepth(40);
-    betPlate.fillStyle(0x3a1800, 0.85);
-    betPlate.fillRoundedRect(betCx - 48, barY - 22, 96, 44, 10);
-    betPlate.lineStyle(1.5, 0xffe082, 0.6);
-    betPlate.strokeRoundedRect(betCx - 48, barY - 22, 96, 44, 10);
-    this.betText = crisp(
-      this.add
-        .text(betCx, barY, formatCoins(this.ctrl.bet), {
-          fontFamily: 'Arial, Helvetica, sans-serif',
-          fontSize: '24px',
-          color: '#FFE9A0',
-          fontStyle: 'bold',
-        })
-        .setOrigin(0.5)
-        .setDepth(41),
-    );
-    this.makeSquareBtn(betCx + 78, barY, 44, '+', () => this.ctrl.bumpBet(1));
-
-    // x1 / FAST
-    this.fastBtn = this.makeMultBtn(betCx + 140, barY);
-
-    // Green SPIN (right)
-    this.spinBtn = this.makeSpinButton(width * 0.78, barY);
-  }
-
-  private makeSquareBtn(
+  private paintToggle(
+    g: Phaser.GameObjects.Graphics,
     x: number,
     y: number,
-    size: number,
-    label: string,
-    onClick: () => void,
+    on: boolean,
   ) {
-    const c = this.add.container(x, y).setDepth(42);
+    g.clear();
+    const w = 78;
+    const h = 34;
+    g.fillStyle(0xe56a1a, 1);
+    g.fillRoundedRect(x - w / 2, y - h / 2, w, h, 17);
+    const kx = on ? x + w / 2 - 17 : x - w / 2 + 17;
+    g.fillStyle(on ? 0x3dce3a : 0x8a8a8a, 1);
+    g.fillCircle(kx, y, 13);
+    g.lineStyle(2, 0xffffff, 0.85);
+    g.strokeCircle(kx, y, 13);
+  }
+
+  private setMenu(open: boolean) {
+    this.menuOpen = open;
+    this.menuRoot?.setVisible(open);
+    this.menuBlocker?.setVisible(open);
+    if (!this.menuBlocker) return;
+    if (open) this.menuBlocker.setInteractive();
+    else this.menuBlocker.disableInteractive();
+  }
+
+  private onMenuAction(action: 'music' | 'sound' | 'records' | 'rules') {
+    if (action === 'music') {
+      this.ctrl.setMusic(!this.ctrl.musicOn);
+      this.paintToggle(this.musicToggleGfx!, this.scale.width - 12 - 62, 118 + 42, this.ctrl.musicOn);
+      return;
+    }
+    if (action === 'sound') {
+      this.ctrl.setSound(!this.ctrl.soundOn);
+      this.paintToggle(this.soundToggleGfx!, this.scale.width - 12 - 62, 118 + 114, this.ctrl.soundOn);
+      return;
+    }
+    if (action === 'records') {
+      const lines = this.ctrl.records.length
+        ? this.ctrl.records.map(
+            (r) => `BET ${formatCoins(r.bet)}    WIN ${formatCoins(r.win)}`,
+          )
+        : ['No spins yet'];
+      this.openSheet('RECORDS', lines);
+      return;
+    }
+    this.setMenu(false);
+    this.ctrl.openRules();
+  }
+
+  private openSheet(title: string, lines: string[]) {
+    this.closeSheet();
+    this.setMenu(false);
+    const { width, height } = this.scale;
+    const blocker = this.add
+      .rectangle(width / 2, height / 2, width, height, 0x000000, 0.5)
+      .setInteractive()
+      .setDepth(96);
+    blocker.on('pointerdown', () => this.closeSheet());
+    this.sheetBlocker = blocker;
+
+    const w = 560;
+    const h = Math.min(780, 180 + lines.length * 42);
+    const c = this.add.container(width / 2, height / 2).setDepth(97);
     const g = this.add.graphics();
-    g.fillStyle(0x5d4037, 1);
-    g.fillRoundedRect(-size / 2, -size / 2, size, size, 8);
-    g.fillGradientStyle(0xffe082, 0xffe082, 0xd4af37, 0xd4af37, 1);
-    g.fillRoundedRect(-size / 2 + 2, -size / 2 + 2, size - 4, size - 4, 6);
-    const text = crisp(
+    g.fillStyle(0x4a1230, 0.98);
+    g.fillRoundedRect(-w / 2, -h / 2, w, h, 24);
+    g.lineStyle(4, 0xe6b34a, 1);
+    g.strokeRoundedRect(-w / 2, -h / 2, w, h, 24);
+    const heading = crisp(
       this.add
-        .text(0, -1, label, {
-          fontFamily: 'Arial, Helvetica, sans-serif',
-          fontSize: '26px',
-          color: '#3a1800',
-          fontStyle: 'bold',
+        .text(0, -h / 2 + 46, title, {
+          fontFamily: 'Arial Black, Arial, Helvetica, sans-serif',
+          fontSize: '32px',
+          color: '#F5C542',
         })
         .setOrigin(0.5),
     );
-    const hit = this.add
-      .rectangle(0, 0, size, size, 0xffffff, 0.001)
-      .setInteractive({ useHandCursor: true });
-    hit.on('pointerdown', onClick);
-    c.add([g, text, hit]);
-    return c;
+    const body = crisp(
+      this.add
+        .text(0, -h / 2 + 96, lines.join('\n'), {
+          fontFamily: 'Arial, Helvetica, sans-serif',
+          fontSize: '22px',
+          color: '#FFE082',
+          align: 'center',
+          wordWrap: { width: w - 72 },
+          lineSpacing: 10,
+        })
+        .setOrigin(0.5, 0),
+    );
+    const close = crisp(
+      this.add
+        .text(0, h / 2 - 40, 'CLOSE', {
+          fontFamily: 'Arial Black, Arial, Helvetica, sans-serif',
+          fontSize: '24px',
+          color: '#F5C542',
+        })
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true }),
+    );
+    close.on('pointerdown', () => this.closeSheet());
+    c.add([g, heading, body, close]);
+    this.sheet = c;
   }
 
-  private makeMultBtn(x: number, y: number) {
-    const c = this.add.container(x, y).setDepth(42);
-    const w = 52;
-    const h = 44;
-    const body = this.add.graphics();
-    const redraw = (on: boolean) => {
-      body.clear();
-      body.fillStyle(on ? 0xff8f00 : 0xffe082, 1);
-      body.fillRoundedRect(-w / 2, -h / 2, w, h, 8);
-      body.lineStyle(1.5, 0x5d4037, 0.7);
-      body.strokeRoundedRect(-w / 2, -h / 2, w, h, 8);
+  /** Footer from the trimmed reference pieces: bar, win, balance, bet, plus, x1, spin. */
+  private buildFooter(width: number, height: number) {
+    const place = (
+      key: string,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      depth: number,
+    ) => {
+      const img = this.add.image(x, y, key).setDisplaySize(w, h).setDepth(depth);
+      img.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      return img;
     };
-    redraw(false);
-    const text = crisp(
-      this.add
-        .text(0, 0, 'x1', {
-          fontFamily: 'Arial, Helvetica, sans-serif',
-          fontSize: '18px',
-          color: '#3a1800',
-          fontStyle: 'bold',
-        })
-        .setOrigin(0.5),
+
+    const barW = width * 0.98;
+    const barSrc = this.textures.get('footer_bar').getSourceImage() as {
+      width: number;
+      height: number;
+    };
+    const barH = barW * (barSrc.height / barSrc.width);
+    const barX = width / 2;
+    const barY = height - barH / 2 - 4;
+    place('footer_bar', barX, barY, barW, barH, 40);
+
+    const winSrc = this.textures.get('win_amount').getSourceImage() as {
+      width: number;
+      height: number;
+    };
+    const winW = barW * 0.82;
+    const winH = winW * (winSrc.height / winSrc.width);
+    const barTop = barY - barH / 2;
+    const winY = barTop + winH * 0.28;
+    const win = place('win_amount', barX, winY, winW, winH, 46);
+
+    const balSrc = this.textures.get('balance_frame').getSourceImage() as {
+      width: number;
+      height: number;
+    };
+    const spinSrc = this.textures.get('spin_btn').getSourceImage() as {
+      width: number;
+      height: number;
+    };
+    const minusSrc = this.textures.get('minus_btn').getSourceImage() as {
+      width: number;
+      height: number;
+    };
+    const plusSrc = this.textures.get('plus_btn').getSourceImage() as {
+      width: number;
+      height: number;
+    };
+    const betSrc = this.textures.get('bet_bar').getSourceImage() as {
+      width: number;
+      height: number;
+    };
+    const gap = 8;
+    const side = 6;
+    let balH = barH * 0.82;
+    let btnH = barH * 0.48;
+    let betH = barH * 0.34;
+    let spinH = barH * 0.56;
+    const measure = () => {
+      const bw = balH * (balSrc.width / balSrc.height);
+      const mw = btnH * (minusSrc.width / minusSrc.height);
+      const pw = btnH * (plusSrc.width / plusSrc.height);
+      const tw = betH * (betSrc.width / betSrc.height);
+      const sw = spinH * (spinSrc.width / spinSrc.height);
+      return {
+        bw,
+        mw,
+        pw,
+        tw,
+        sw,
+        total:
+          side + bw + gap + mw + gap + tw + gap + pw + gap + pw + gap + sw + side,
+      };
+    };
+    const fit = (width * 0.995) / measure().total;
+    balH *= fit;
+    btnH *= fit;
+    betH *= fit;
+    spinH *= fit;
+    const sized = measure();
+    const rowY = barY + barH * 0.08;
+    const bal = place('balance_frame', side + sized.bw / 2, rowY, sized.bw, balH, 48);
+    let x = side + sized.bw + gap;
+    const minus = place('minus_btn', x + sized.mw / 2, rowY, sized.mw, btnH, 48);
+    x += sized.mw + gap;
+    const bet = place('bet_bar', x + sized.tw / 2, rowY, sized.tw, betH, 48);
+    x += sized.tw + gap;
+    const plus = place('plus_btn', x + sized.pw / 2, rowY, sized.pw, btnH, 48);
+    x += sized.pw + gap;
+    const mult = place('mult_btn', x + sized.pw / 2, rowY, sized.pw, btnH, 48);
+    x += sized.pw + gap;
+    const spinScale = 0.84;
+    const spin = place(
+      'spin_btn',
+      x + sized.sw / 2 - 16,
+      rowY,
+      sized.sw * spinScale,
+      spinH * spinScale,
+      48,
     );
-    const hit = this.add
-      .rectangle(0, 0, w, h, 0xffffff, 0.001)
-      .setInteractive({ useHandCursor: true });
-    hit.on('pointerdown', () => {
-      this.ctrl.toggleFast();
-      this.refreshFastBtn();
-    });
-    c.add([body, text, hit]);
-    (
-      c as Phaser.GameObjects.Container & {
-        redrawFast?: (on: boolean) => void;
-        label?: Phaser.GameObjects.Text;
-      }
-    ).redrawFast = redraw;
-    (
-      c as Phaser.GameObjects.Container & { label?: Phaser.GameObjects.Text }
-    ).label = text;
-    return c;
-  }
+    const hit = (img: Phaser.GameObjects.Image, fn: () => void) => {
+      const zone = this.add
+        .rectangle(img.x, img.y, img.displayWidth, img.displayHeight, 0xffffff, 0.001)
+        .setInteractive({ useHandCursor: true })
+        .setDepth(55);
+      zone.on('pointerdown', () => {
+        this.ctrl.unlockAudio();
+        fn();
+      });
+    };
+    hit(minus, () => this.ctrl.bumpBet(-1));
+    hit(plus, () => this.ctrl.bumpBet(1));
+    hit(mult, () => this.ctrl.toggleFast());
+    hit(spin, () => void this.ctrl.spin());
 
-  private makeSpinButton(x: number, y: number) {
-    const c = this.add.container(x, y).setDepth(42);
-    const w = 168;
-    const h = 72;
-
-    const glow = this.add.ellipse(0, 3, w + 12, h + 10, 0x69f0ae, 0.28);
-    const body = this.add.ellipse(0, 0, w, h, 0x1b9e3e);
-    const bodyTop = this.add.ellipse(0, -7, w * 0.9, h * 0.5, 0x3ddc65, 0.5);
-    const shine = this.add.ellipse(0, -16, w * 0.65, 16, 0xffffff, 0.2);
-    const ring = this.add
-      .ellipse(0, 0, w + 4, h + 4, 0xa5ffb0, 0.001)
-      .setStrokeStyle(2.5, 0xe8f5e9, 0.75);
-
-    const label = crisp(
+    this.balanceText = crisp(
       this.add
-        .text(0, -8, 'SPIN', {
+        .text(bal.x, bal.y + balH * 0.28, '0', {
           fontFamily: 'Arial, Helvetica, sans-serif',
-          fontSize: '30px',
+          fontSize: '22px',
           color: '#FFFFFF',
           fontStyle: 'bold',
-          stroke: '#0d5c22',
-          strokeThickness: 4,
         })
-        .setOrigin(0.5),
+        .setOrigin(0.5)
+        .setDepth(50),
     );
-    const sub = crisp(
+    this.betText = crisp(
       this.add
-        .text(0, 18, 'HOLD FOR AUTOSPIN', {
-          fontFamily: 'Arial, Helvetica, sans-serif',
-          fontSize: '9px',
-          color: '#DFF7E6',
+        .text(bet.x, bet.y, formatCoins(this.ctrl.bet), {
+          fontFamily: 'Arial Black, Arial, Helvetica, sans-serif',
+          fontSize: '26px',
+          color: '#FFFFFF',
           fontStyle: 'bold',
         })
-        .setOrigin(0.5),
+        .setOrigin(0.5)
+        .setDepth(50),
     );
-    const hit = this.add
-      .ellipse(0, 0, w, h, 0xffffff, 0.001)
-      .setInteractive({ useHandCursor: true });
-    hit.on('pointerdown', () => {
-      this.ctrl.unlockAudio();
-      void this.ctrl.spin();
-    });
-    hit.on('pointerover', () => body.setFillStyle(0x22b34a));
-    hit.on('pointerout', () => body.setFillStyle(0x1b9e3e));
-    c.add([glow, ring, body, bodyTop, shine, label, sub, hit]);
-    return c;
+    this.winText
+      .setText('0')
+      .setPosition(win.x, win.y - winH * 0.14)
+      .setDepth(50)
+      .setVisible(true);
+    this.winText.setFontSize(36);
   }
 
-  private refreshFastBtn() {
-    const btn = this.fastBtn as Phaser.GameObjects.Container & {
-      redrawFast?: (on: boolean) => void;
-      label?: Phaser.GameObjects.Text;
-    };
-    btn.redrawFast?.(this.ctrl.isFast);
-    btn.label?.setText(this.ctrl.isFast ? 'x2' : 'x1');
+  private closeSheet() {
+    this.sheetBlocker?.disableInteractive();
+    this.sheetBlocker?.destroy();
+    this.sheetBlocker = null;
+    this.sheet?.destroy(true);
+    this.sheet = null;
   }
+
 
   private fitCell(cell: CellView, textureKey?: string) {
     if (textureKey) cell.img.setTexture(textureKey);
@@ -720,23 +870,22 @@ export class MainScene extends Phaser.Scene {
   private bindController() {
     const c = this.ctrl;
     this.unsubs.push(
-      c.on('balance', (v) => this.balanceText.setText(formatCoins(v))),
+      c.on('balance', (v) => this.balanceText?.setText(formatCoins(v))),
       c.on('bet', (v) => {
-        this.betText.setText(formatCoins(v));
+        this.betText?.setText(formatCoins(v));
         this.refreshFeaturePrices();
       }),
       c.on('toast', (msg) => this.showToast(msg)),
-      c.on('fast', () => this.refreshFastBtn()),
       c.on('spinStart', (payload) => this.playSpin(payload)),
       c.on('spinComplete', () => {}),
       c.on('ready', (r) => {
-        this.balanceText.setText(formatCoins(r.balance));
-        this.betText.setText(formatCoins(r.bet));
+        this.balanceText?.setText(formatCoins(r.balance));
+        this.betText?.setText(formatCoins(r.bet));
         this.refreshFeaturePrices();
       }),
     );
-    this.balanceText.setText(formatCoins(c.balance));
-    this.betText.setText(formatCoins(c.bet));
+    this.balanceText?.setText(formatCoins(c.balance));
+    this.betText?.setText(formatCoins(c.bet));
   }
 
   private showToast(msg: string) {
@@ -756,12 +905,13 @@ export class MainScene extends Phaser.Scene {
     clusterWins: ClusterWin[];
   }) {
     this.landing = false;
+    this.ctrl.playSfx('/fruit-party/sounds/spin_start.mp3');
     this.hideResultPopup();
     this.pendingGrid = payload.grid;
     this.pendingTotalWin = payload.totalWin;
     this.pendingClusterWins = payload.clusterWins;
     this.highlightGfx.clear();
-    this.winText.setText('0 Win');
+    this.winText.setText('0');
     this.clearWinSymbol();
 
     this.cells.forEach((cell) => {
@@ -858,7 +1008,8 @@ export class MainScene extends Phaser.Scene {
     clusterWins: ClusterWin[];
   }) {
     const win = Math.max(0, Math.round(payload.totalWin));
-    this.winText.setText(`${formatCoins(win)} Win`);
+    if (win > 0) this.ctrl.playSfx('/teen-patti/sounds/win_fanfare.mp3');
+    this.winText.setText(formatCoins(win));
     this.highlightGfx.clear();
 
     if (win <= 0 || payload.clusterWins.length === 0) {
@@ -1000,6 +1151,7 @@ export class MainScene extends Phaser.Scene {
   }
 
   shutdown() {
+    this.closeSheet();
     this.unsubs.forEach((u) => u());
     this.unsubs = [];
   }
