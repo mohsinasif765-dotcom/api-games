@@ -1,71 +1,87 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { applyWebViewAccessToken } from '@/lib/webview-auth';
+import { GameSplash } from '@/components/GameSplash';
 import { RulesPopup } from './RulesPopup';
 
+const SPLASH_SRC = '/loard-of-olympus/lite/splash.webp?v=1';
+
 /**
- * Lord of Olympus — 6×5 cluster slot (9+ same symbol).
+ * Lord of Olympus — 6×5 "9+ anywhere" slot. Spins are drawn and paid by the
+ * gateway (POST /games/lord_of_olympus/spin); this page only renders them.
  */
 export default function LordOfOlympusPage() {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [showSplash, setShowSplash] = useState(true);
+  const [splash, setSplash] = useState(true);
+  const [progress, setProgress] = useState(0);
   const [showRules, setShowRules] = useState(false);
 
   useEffect(() => {
     let destroyed = false;
+    let closed = false;
     let game: import('phaser').Game | null = null;
     let controller: { destroy: () => void } | null = null;
     let unsubRules: (() => void) | null = null;
-    const openedAt = Date.now();
-    const hideSplash = () => {
-      const wait = Math.max(0, 2500 - (Date.now() - openedAt));
-      window.setTimeout(() => {
-        if (!destroyed) setShowSplash(false);
-      }, wait);
+    let sessionDone = false;
+    let artDone = false;
+
+    const bump = (pct: number) => {
+      if (!destroyed) setProgress((p) => Math.max(p, Math.min(100, pct)));
     };
-    const failsafe = window.setTimeout(hideSplash, 6000);
+    const closeSplash = () => {
+      if (destroyed || closed) return;
+      closed = true;
+      bump(100);
+      window.setTimeout(() => {
+        if (!destroyed) setSplash(false);
+      }, 250);
+    };
+    const maybeClose = () => {
+      if (sessionDone && artDone) closeSplash();
+    };
+    // Never trap the player on the splash (slow wallet / network).
+    const failsafe = window.setTimeout(closeSplash, 9000);
 
     const boot = async () => {
-      const params = new URLSearchParams(window.location.search);
-      const token = params.get('token');
-      await applyWebViewAccessToken(token);
-
-      if (destroyed || !hostRef.current) return;
-
+      bump(6);
       const [{ createLordOfOlympusGame }, { LordOfOlympusController }] =
         await Promise.all([
           import('@/lib/lord-of-olympus-phaser/createGame'),
           import('@/lib/lord-of-olympus-phaser/LordOfOlympusController'),
         ]);
-
       if (destroyed || !hostRef.current) return;
+      bump(20);
 
       const ctrl = new LordOfOlympusController();
       controller = ctrl;
       unsubRules = ctrl.on('rules', () => {
         if (!destroyed) setShowRules(true);
       });
-      const started = ctrl.start().catch((err) => {
-        console.error('[lord-of-olympus] start failed', err);
-      });
-
-      if (destroyed || !hostRef.current) {
-        ctrl.destroy();
-        return;
-      }
 
       game = createLordOfOlympusGame({
         parent: hostRef.current,
         controller: ctrl,
+        // Phaser art: 20 → 90 %.
+        onLoadProgress: (pct) => bump(20 + Math.round(pct * 0.7)),
         onGameReady: () => {
-          if (!destroyed) hideSplash();
+          artDone = true;
+          maybeClose();
         },
       });
-      await started;
+
+      try {
+        await ctrl.start();
+      } catch (err) {
+        console.error('[lord-of-olympus] start failed', err);
+      }
+      sessionDone = true;
+      maybeClose();
     };
 
-    void boot();
+    void boot().catch((err) => {
+      console.error('[lord-of-olympus] boot failed', err);
+      closeSplash();
+    });
 
     return () => {
       destroyed = true;
@@ -86,16 +102,13 @@ export default function LordOfOlympusPage() {
         style={{ touchAction: 'none' }}
       />
       {showRules && <RulesPopup onClose={() => setShowRules(false)} />}
-      {showSplash && (
-        <div className="fixed inset-0 z-[200] bg-[#1a0a2e]">
-          <img
-            src="/loard-of-olympus/splach-screen.jpeg"
-            alt="Lord of Olympus"
-            className="h-full w-full object-contain object-center"
-            draggable={false}
-          />
-        </div>
-      )}
+      <GameSplash
+        visible={splash}
+        name="Lord of Olympus"
+        src={SPLASH_SRC}
+        background="#1a0a2e"
+        progress={progress}
+      />
     </div>
   );
 }

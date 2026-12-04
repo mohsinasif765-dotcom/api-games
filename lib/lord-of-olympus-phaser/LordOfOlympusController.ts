@@ -1,17 +1,18 @@
-import { getAuthUser, supabase } from '@/lib/supabase';
-import { applyWebViewAccessToken } from '@/lib/webview-auth';
-import { getAuthTokenFromUrl } from '@/lib/gameGateway';
-import { reportGameWin } from '@/lib/flutter-bridge';
-import { fetchUserCoins } from '@/lib/applyWinBalance';
-import {
-  BET_STEPS,
-  GAME_NAME,
-  GAME_SLUG,
-  evaluateSpin,
-  generateGrid,
-  type ClusterWin,
-  type SymbolId,
-} from './config';
+import { bootstrapPlayerSession } from '@/lib/bootstrapPlayerSession';
+import { fetchMe, gameApiFetch, getStoredApiKey } from '@/lib/game-api-client';
+import { openWallet, reportGameWin } from '@/lib/flutter-bridge';
+import { BET_STEPS, GAME_NAME, GAME_SLUG, type ClusterWin, type SymbolId } from './config';
+
+type SpinResponse = {
+  round_id: string;
+  bet_id: string;
+  amount: number;
+  grid: SymbolId[];
+  wins: ClusterWin[];
+  total_win: number;
+  /** Balance after the stake AND this spin's win. */
+  balance: number;
+};
 
 type Listener<T = unknown> = (payload: T) => void;
 
@@ -28,11 +29,14 @@ export type ControllerEvents = {
   rules: true;
   fast: boolean;
   spinning: boolean;
-  spinStart: {
+  /** Reels start at once; the server's result follows as spinResult. */
+  spinStart: { bet: number };
+  /** Server result, or null when the spin failed (stake restored). */
+  spinResult: {
     grid: SymbolId[];
     totalWin: number;
     clusterWins: ClusterWin[];
-  };
+  } | null;
   spinComplete: {
     grid: SymbolId[];
     totalWin: number;
@@ -53,6 +57,11 @@ export class LordOfOlympusController {
   isSpinning = false;
   private destroyed = false;
   private _pendingResult: ControllerEvents['spinComplete'] | null = null;
+  /** Server balance after the pending spin's win (shown once the reels land). */
+  private _balanceAfterWin: number | null = null;
+  private onVisible = () => {
+    if (document.visibilityState === 'visible' && !this.isSpinning) void this.refreshBalance();
+  };
   private music: HTMLAudioElement | null = null;
 
   on<K extends keyof ControllerEvents>(
@@ -77,15 +86,20 @@ export class LordOfOlympusController {
     });
   }
 
+  /**
+   * Gateway session (player API key, like every other game). Spins are drawn,
+   * debited and paid by the gateway — the browser never writes coins.
+   */
   async start() {
-    const token = getAuthTokenFromUrl();
-    await applyWebViewAccessToken(token);
-
-    const { data } = await getAuthUser(supabase);
-    this.userId = data.user?.id ?? null;
-    this.balance = this.userId ? (await fetchUserCoins(this.userId)) ?? 0 : 0;
+    const session = await bootstrapPlayerSession(GAME_SLUG);
+    if (this.destroyed) return;
+    this.userId = session.apiKey ? session.playerId : null;
+    this.balance = session.balance;
 
     this.loadPrefs();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisible);
+    }
 
     this.emit('ready', {
       userId: this.userId,
@@ -94,8 +108,20 @@ export class LordOfOlympusController {
     });
   }
 
+  /** Re-read the wallet (e.g. back from a top-up, or after a lost reply). */
+  async refreshBalance() {
+    if (!getStoredApiKey()) return;
+    const me = await fetchMe();
+    if (this.destroyed || this.isSpinning || !me.ok) return;
+    this.balance = me.data.player.coins;
+    this.emit('balance', this.balance);
+  }
+
   destroy() {
     this.destroyed = true;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisible);
+    }
     this.music?.pause();
     this.music = null;
     this.listeners.clear();
@@ -212,65 +238,74 @@ export class LordOfOlympusController {
 
   async spin() {
     if (this.destroyed || this.isSpinning) return;
-    if (!this.userId) {
+    if (!this.userId || !getStoredApiKey()) {
       this.emit('toast', 'Open from the app to play');
       return;
     }
     if (this.balance < this.bet) {
       this.emit('toast', 'Not enough coins');
+      openWallet();
       return;
     }
 
+    const bet = this.bet;
     this.isSpinning = true;
     this.emit('spinning', true);
-
     const prev = this.balance;
-    this.balance -= this.bet;
+    this.balance -= bet;
     this.emit('balance', this.balance);
+    // Reels start now; the server's grid lands them (no wait on the network).
+    this.emit('spinStart', { bet });
 
-    const { error: debitErr } = await supabase
-      .from('users')
-      .update({ coins: this.balance })
-      .eq('id', this.userId);
+    const res = await gameApiFetch<SpinResponse>(
+      `/games/${encodeURIComponent(GAME_SLUG)}/spin`,
+      { method: 'POST', body: { amount: bet }, timeoutMs: 15000 },
+    );
+    if (this.destroyed) return;
 
-    if (debitErr) {
+    if (!res.ok) {
+      this._pendingResult = null;
+      this._balanceAfterWin = null;
       this.balance = prev;
       this.emit('balance', this.balance);
-      this.isSpinning = false;
-      this.emit('spinning', false);
-      this.emit('toast', 'Bet failed — try again');
-      console.error('[LordOfOlympus] debit', debitErr);
+      this.emit('spinResult', null);
+      this.emit('toast', res.status === 0 ? 'Network error — check your balance' : res.error || 'Spin failed');
+      if (res.status === 402) openWallet();
+      // A lost reply may still have been a played spin: trust the server.
+      if (res.status === 0) {
+        window.setTimeout(() => void this.refreshBalance(), 1500);
+      }
       return;
     }
 
-    const grid = generateGrid();
-    const { clusterWins, totalWin } = evaluateSpin(grid, this.bet);
-
-    const result = { grid, totalWin, clusterWins };
+    const result = {
+      grid: res.data.grid,
+      totalWin: res.data.total_win,
+      clusterWins: res.data.wins,
+    };
     this._pendingResult = result;
-    this.emit('spinStart', result);
+    this._balanceAfterWin = res.data.balance;
+    // Stake is gone now; the win is added when the reels land.
+    this.balance = res.data.balance - res.data.total_win;
+    this.emit('balance', this.balance);
+    this.emit('spinResult', result);
   }
 
-  /** Called by MainScene after reel animation ends. */
+  /** Called by MainScene after the reels land (or after a failed spin). */
   async finishSpin() {
     const result = this._pendingResult;
+    const after = this._balanceAfterWin;
     this._pendingResult = null;
+    this._balanceAfterWin = null;
     if (!result) {
       this.isSpinning = false;
       this.emit('spinning', false);
       return;
     }
 
-    if (result.totalWin > 0 && this.userId) {
-      this.balance += result.totalWin;
+    if (result.totalWin > 0) {
+      this.balance = after ?? this.balance + result.totalWin;
       this.emit('balance', this.balance);
-      void supabase
-        .from('users')
-        .update({ coins: this.balance })
-        .eq('id', this.userId)
-        .then(({ error }) => {
-          if (error) console.error('[LordOfOlympus] credit', error);
-        });
       reportGameWin({
         gameSlug: GAME_SLUG,
         gameName: GAME_NAME,

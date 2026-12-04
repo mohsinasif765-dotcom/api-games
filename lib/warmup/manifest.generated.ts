@@ -236,8 +236,11 @@ export const GENERATED_WARMUP_GAMES: Record<string, { path: string; assets: read
     "assets": [
       "/fruit-party/chips/coin_gold.webp",
       "/fruit-party/home.webp",
-      "/fruit-party/speaker.webp",
-      "/loard-of-olympus/splash.webp?v=1"
+      "/fruit-party/sounds/chip_select.mp3",
+      "/fruit-party/sounds/spin_start.mp3",
+      "/loard-of-olympus/lite/splash.webp?v=1",
+      "/teen-patti/sounds/bgm.mp3",
+      "/teen-patti/sounds/win_fanfare.mp3"
     ]
   },
   "luck77": {

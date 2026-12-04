@@ -95,6 +95,10 @@ export class MainScene extends Phaser.Scene {
   private pendingTotalWin = 0;
   private pendingClusterWins: ClusterWin[] = [];
   private landing = false;
+  /** Reels finished their run but the server's grid hasn't arrived yet. */
+  private awaitingResult = false;
+  private reelsDone = false;
+  private waiting = false;
   private resultPopup: Phaser.GameObjects.Container | null = null;
   private menuOpen = false;
   private menuRoot: Phaser.GameObjects.Container | null = null;
@@ -218,7 +222,7 @@ export class MainScene extends Phaser.Scene {
     const y = layout.top + layout.fh * 0.06;
     crisp(
       this.add
-        .text(width / 2, y, 'WIN UP TO 5000X BET', {
+        .text(width / 2, y, '9+ SAME SYMBOLS PAY ANYWHERE', {
           fontFamily: 'Arial Black, Arial, Helvetica, sans-serif',
           fontSize: '22px',
           color: '#FFF59D',
@@ -876,7 +880,8 @@ export class MainScene extends Phaser.Scene {
         this.refreshFeaturePrices();
       }),
       c.on('toast', (msg) => this.showToast(msg)),
-      c.on('spinStart', (payload) => this.playSpin(payload)),
+      c.on('spinStart', () => this.playSpin()),
+      c.on('spinResult', (r) => this.onSpinResult(r)),
       c.on('spinComplete', () => {}),
       c.on('ready', (r) => {
         this.balanceText?.setText(formatCoins(r.balance));
@@ -899,17 +904,17 @@ export class MainScene extends Phaser.Scene {
     });
   }
 
-  private playSpin(payload: {
-    grid: SymbolId[];
-    totalWin: number;
-    clusterWins: ClusterWin[];
-  }) {
+  /** Reels start at once; the server's grid (spinResult) decides where they land. */
+  private playSpin() {
     this.landing = false;
+    this.awaitingResult = true;
+    this.reelsDone = false;
+    this.waiting = false;
     this.ctrl.playSfx('/fruit-party/sounds/spin_start.mp3');
     this.hideResultPopup();
-    this.pendingGrid = payload.grid;
-    this.pendingTotalWin = payload.totalWin;
-    this.pendingClusterWins = payload.clusterWins;
+    this.pendingGrid = null;
+    this.pendingTotalWin = 0;
+    this.pendingClusterWins = [];
     this.highlightGfx.clear();
     this.winText.setText('0');
     this.clearWinSymbol();
@@ -946,7 +951,8 @@ export class MainScene extends Phaser.Scene {
             this.fitCell(cell);
             if (col === COLS - 1 && row === ROWS - 1 && !landed) {
               landed = true;
-              this.landReels();
+              this.reelsDone = true;
+              this.tryLand();
             }
           },
         });
@@ -954,11 +960,59 @@ export class MainScene extends Phaser.Scene {
     }
   }
 
+  private onSpinResult(
+    r: { grid: SymbolId[]; totalWin: number; clusterWins: ClusterWin[] } | null,
+  ) {
+    this.awaitingResult = false;
+    this.pendingGrid = r?.grid ?? null;
+    this.pendingTotalWin = r?.totalWin ?? 0;
+    this.pendingClusterWins = r?.clusterWins ?? [];
+    this.tryLand();
+  }
+
+  /** Land once both the reel run and the server result are in. */
+  private tryLand() {
+    if (!this.reelsDone || this.landing) return;
+    if (this.awaitingResult) {
+      this.keepSpinning();
+      return;
+    }
+    this.landReels();
+  }
+
+  /** Slow network: keep the reels flickering until the result arrives. */
+  private keepSpinning() {
+    if (this.waiting) return;
+    this.waiting = true;
+    this.cells.forEach((cell) => {
+      this.tweens.add({
+        targets: cell.img,
+        alpha: { from: 1, to: 0.4 },
+        duration: 65,
+        yoyo: true,
+        repeat: -1,
+        onUpdate: () => {
+          if (Math.random() > 0.55) {
+            const rnd = SYMBOLS[Math.floor(Math.random() * SYMBOLS.length)]!;
+            this.fitCell(cell, rnd.textureKey);
+          }
+        },
+      });
+    });
+  }
+
   private landReels() {
     if (this.landing) return;
     this.landing = true;
+    this.waiting = false;
 
     if (!this.pendingGrid) {
+      // Failed spin: stop any wait flicker and settle the cells as they are.
+      this.cells.forEach((cell) => {
+        this.tweens.killTweensOf(cell.img);
+        cell.img.setAlpha(1);
+        this.fitCell(cell);
+      });
       void this.ctrl.finishSpin();
       return;
     }
