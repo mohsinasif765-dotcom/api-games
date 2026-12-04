@@ -342,6 +342,8 @@ export class FootballController {
       .select('bet_option, amount, user_id')
       .eq('round_id', roundId);
     if (error || !data || this.destroyed) return;
+    // A slow reply for a round that has since ended must not refill the board.
+    if (this.currentRound?.id !== roundId) return;
     const all: Record<string, number> = {};
     const mine: Record<string, number> = {};
     for (const row of data) {
@@ -1002,8 +1004,10 @@ export class FootballController {
     this.playSound('win.mp3');
 
     const winningItem = teamById(winnerId);
-    const userBetOnWinner =
-      this.currentBets[winnerId] || this.lastPlacedBets[winnerId] || 0;
+    // Only this round's bets: currentBets is cleared only after this runs (see
+    // onBettingPhase). Falling back to the previous round's bets showed a win
+    // (popup + balance bump + host report) to players who sat this round out.
+    const userBetOnWinner = this.currentBets[winnerId] || 0;
     const mult = winningItem?.multiplier || 0;
     const winCoins = userBetOnWinner * mult;
 
