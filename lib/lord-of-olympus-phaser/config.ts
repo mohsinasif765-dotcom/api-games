@@ -64,20 +64,21 @@ export const LITE = `${A}/lite`;
 /**
  * Paytable — MUST match the gateway (api-games-gateway src/lib/slot.ts), which
  * draws every spin and decides the win. Here only for art and the rules popup.
- * Exact RTP 93.84%, ~30% of spins win, max 140× (two symbols at 15+).
+ * Exact RTP 89.99% (90, like the other games), ~30% of spins win, max 140×
+ * (two symbols at 15+).
  */
 export const SYMBOLS: SymbolDef[] = [
-  { id: 'gem4', textureKey: 'sym_gem4', image: `${LITE}/gem4.webp`, payout: 1.4, weight: 22 },
-  { id: 'gem5', textureKey: 'sym_gem5', image: `${LITE}/gem5.webp`, payout: 2.1, weight: 20 },
+  { id: 'gem4', textureKey: 'sym_gem4', image: `${LITE}/gem4.webp`, payout: 1.3, weight: 22 },
+  { id: 'gem5', textureKey: 'sym_gem5', image: `${LITE}/gem5.webp`, payout: 2, weight: 20 },
   { id: 'gem6', textureKey: 'sym_gem6', image: `${LITE}/gem6.webp`, payout: 2.8, weight: 18 },
-  { id: 'ring', textureKey: 'sym_ring', image: `${LITE}/ring.webp`, payout: 4.2, weight: 14 },
+  { id: 'ring', textureKey: 'sym_ring', image: `${LITE}/ring.webp`, payout: 4.1, weight: 14 },
   { id: 'cup', textureKey: 'sym_cup', image: `${LITE}/cup.webp`, payout: 5.6, weight: 12 },
   { id: 'hourglass', textureKey: 'sym_hourglass', image: `${LITE}/hourglass.webp`, payout: 7, weight: 10 },
   { id: 'crown', textureKey: 'sym_crown', image: `${LITE}/crown.webp`, payout: 10.5, weight: 7 },
   { id: 'tercon', textureKey: 'sym_tercon', image: `${LITE}/tercon.webp`, payout: 17.5, weight: 4 },
 ];
 
-export const RTP_PERCENT = 93.84;
+export const RTP_PERCENT = 89.99;
 export const MAX_WIN_X = 140;
 
 export const BET_STEPS = [100, 500, 1000, 5000, 10000, 50000] as const;
