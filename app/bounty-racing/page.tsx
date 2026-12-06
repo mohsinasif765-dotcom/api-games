@@ -38,7 +38,9 @@ import { CarPlayerList } from '@/components/car/CarPlayerList';
 import styles from './bounty-racing.module.css';
 
 const MIN_FRAME_WIDTH = 390;
-const MIN_FRAME_HEIGHT = 720;
+// Shortest stage before the whole game scales down. 560 keeps half-screen
+// WebView sheets big; below ~540 the wheel labels start to overlap logos.
+const MIN_FRAME_HEIGHT = 560;
 
 export default function GamePage() {
   // Store key before any poll effect runs (URL → sessionStorage).
@@ -1348,19 +1350,15 @@ export default function GamePage() {
       </AnimatePresence>
 
       {showSplash && (
-        <div className="absolute inset-0 z-[200] flex items-center justify-center bg-[#12081c]">
-          <div
-            className={styles.frame}
-            style={{
-              ...frameStyle,
-              maxWidth: '24.375rem',
-            }}
-          >
+        <div className="fixed inset-0 z-[200] bg-[#12081c]">
+          {/* Full screen at any size (half-screen sheets too); logo sits ~37% down. */}
+          <div className="absolute inset-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/assets/splach-screen.jpeg"
               alt="Bounty Racing Splash"
-              className="absolute inset-0 h-full w-full object-cover object-top"
+              className="absolute inset-0 h-full w-full object-cover"
+              style={{ objectPosition: '50% 32%' }}
               draggable={false}
             />
             <div className="absolute inset-x-0 bottom-10 z-10 flex flex-col items-center px-6">

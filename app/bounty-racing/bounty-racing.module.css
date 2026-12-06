@@ -1,6 +1,21 @@
 .root {
-  /* Desktop letterbox — game art lives on .frame (phone column) only */
-  background: #0a0612;
+  /*
+    Room art covers the whole screen (incl. safe-area padding), so a short
+    or wide WebView (half-screen sheet, tablet) never shows empty bars
+    around the scaled game column.
+  */
+  background-color: #1a0a28;
+  background-image:
+    linear-gradient(
+      180deg,
+      rgba(20, 8, 36, 0.28) 0%,
+      rgba(20, 8, 36, 0.08) 40%,
+      rgba(12, 4, 24, 0.4) 100%
+    ),
+    url('/assets/background-emage.png');
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: cover;
   font-family: 'Outfit', system-ui, sans-serif;
   touch-action: manipulation;
   user-select: none;
@@ -16,18 +31,8 @@
   height: var(--frame-h, 45rem);
   flex-shrink: 0;
   overflow: hidden;
-  background-color: #1a0a28;
-  background-image:
-    linear-gradient(
-      180deg,
-      rgba(20, 8, 36, 0.28) 0%,
-      rgba(20, 8, 36, 0.08) 40%,
-      rgba(12, 4, 24, 0.4) 100%
-    ),
-    url('/assets/background-emage.png');
-  background-repeat: no-repeat;
-  background-position: center top;
-  background-size: cover;
+  /* Art is on .root (full screen); the column itself is see-through. */
+  background: transparent;
   transform-origin: center center;
 }
 
