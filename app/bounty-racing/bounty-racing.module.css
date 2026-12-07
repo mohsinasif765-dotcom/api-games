@@ -426,43 +426,59 @@
 }
 
 /*
-  Same square box + object-fit:fill so gold (861×846) doesn't letterbox.
-  Letterboxing was the real gap (green showing outside gold top/bottom).
-  Green sits under gold metal band → flush look.
+  Red band (outer logos sit on it). The board covers it up to 39% radius,
+  the blue rim from ~47.3%, so ~8% shows. The radial stops shade it like a
+  rounded tube: dark at both edges, lit along the middle, lit more on top.
 */
-.greenRing,
-.goldFrame {
+.wheelBand {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  max-width: none;
-  max-height: none;
-  transform: translate(-50%, -50%);
-  object-fit: fill;
-  pointer-events: none;
-  user-select: none;
-  -webkit-user-drag: none;
-}
-
-.greenRing {
-  /* Stay large even when inner pitch grows */
-  width: 100%;
-  height: 100%;
-  z-index: 5;
-}
-
-.greenRingTint {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 100%;
-  height: 100%;
-  transform: translate(-50%, -50%);
+  inset: 1.6%;
   z-index: 5;
   border-radius: 50%;
+  background:
+    linear-gradient(180deg, rgba(255, 214, 222, 0.22) 0%, rgba(255, 214, 222, 0) 45%, rgba(40, 0, 12, 0.22) 100%),
+    radial-gradient(
+      circle closest-side,
+      #c24561 0 79%,
+      #a32844 80.5%,
+      #c9465f 85%,
+      #dc6079 89%,
+      #c7435d 93%,
+      #9c2440 96.5%,
+      #7e1731 100%
+    );
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
   pointer-events: none;
-  background: #660413;
-  mix-blend-mode: color;
+}
+
+/* Soft edge where the board meets the band (no hard lines). */
+.pitchRim {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 8;
+  border-radius: 50%;
+  box-shadow:
+    0 0 5px 1px rgba(110, 14, 42, 0.45),
+    inset 0 0 10px rgba(150, 30, 66, 0.4),
+    inset 0 4px 8px rgba(110, 14, 42, 0.25);
+  pointer-events: none;
+}
+
+/* Blue outer rim, clearly visible like the reference. */
+.wheelRim {
+  position: absolute;
+  inset: 0.9%;
+  z-index: 11;
+  border-radius: 50%;
+  border: 7px solid #3f45c8;
+  box-shadow:
+    0 0 0 2px #16175c,
+    inset 0 0 0 2px #16175c,
+    inset 0 2px 0 3px rgba(140, 150, 255, 0.35),
+    0 0 10px rgba(98, 116, 255, 0.5);
+  pointer-events: none;
 }
 
 /*
@@ -502,13 +518,6 @@
     #bf4566 100%
   );
   pointer-events: none;
-}
-
-/* Wraps the full green ring */
-.goldFrame {
-  width: 104%;
-  height: 104%;
-  z-index: 11;
 }
 
 .canvasHost {
@@ -654,7 +663,8 @@
   justify-content: center;
   overflow: visible;
   pointer-events: none;
-  opacity: 0.82;
+  /* Soft watermark like the reference; the X value is the main read. */
+  opacity: 0.42;
 }
 
 .teamCellLeft .teamBrandLogo {
@@ -667,49 +677,71 @@
   left: auto;
 }
 
-/* Corner cells — keep watermarks inside round crop */
+/*
+  Top and bottom rows: the circle cuts their outer corners, so the logo sits
+  as a soft watermark nearer the centre (like the reference), fully inside
+  the round board. Centre at ±0.42R, ±0.76R; ~0.26R wide.
+*/
+.teamCell:nth-child(-n + 2) .teamBrandLogo,
+.teamCell:nth-child(n + 9) .teamBrandLogo {
+  width: 26%;
+  height: 58%;
+  max-width: none;
+  right: auto;
+  transform: translate(-50%, -50%);
+}
+
 .teamCell:nth-child(1) .teamBrandLogo,
-.teamCell:nth-child(2) .teamBrandLogo {
-  transform: translateY(-32%);
-  width: 40%;
-  height: 70%;
-}
-
-.teamCell:nth-child(1) .teamBrandLogo {
-  left: 34%;
-  width: 32%;
-  height: 58%;
-}
-
-.teamCell:nth-child(2) .teamBrandLogo {
-  right: 24%;
-}
-
-.teamCell:nth-child(4) .teamBrandLogo {
-  right: 20%;
-  width: 32%;
-  height: 58%;
-}
-
-.teamCell:nth-child(4) .teamBrandLogo img {
-  mix-blend-mode: multiply;
-}
-
-.teamCell:nth-child(9) .teamBrandLogo,
-.teamCell:nth-child(10) .teamBrandLogo {
-  transform: translateY(-70%);
-  width: 40%;
-  height: 70%;
-}
-
 .teamCell:nth-child(9) .teamBrandLogo {
-  left: 28%;
-  width: 32%;
-  height: 58%;
+  left: 58%;
 }
 
+.teamCell:nth-child(2) .teamBrandLogo,
 .teamCell:nth-child(10) .teamBrandLogo {
-  right: 18%;
+  left: 42%;
+}
+
+.teamCell:nth-child(-n + 2) .teamBrandLogo {
+  top: 60%;
+}
+
+.teamCell:nth-child(n + 9) .teamBrandLogo {
+  top: 40%;
+}
+
+/* Bentley (X88) is a wide winged logo: give it more width, still inside the circle. */
+.teamCell:nth-child(8) .teamBrandLogo {
+  width: 56%;
+  max-width: none;
+  right: 9%;
+}
+
+/* Bugatti (X100): smaller, tucked next to the wide "X100". */
+.teamCell:nth-child(7) .teamBrandLogo {
+  left: 24%;
+  width: 30%;
+  max-width: none;
+}
+
+/* Porsche (X30): beside the text, clear of the round edge. */
+.teamCell:nth-child(9) .teamBrandLogo {
+  left: 48%;
+  top: 32%;
+  width: 20%;
+  height: 52%;
+}
+
+/* Land Rover (X20): smaller, right after the text, inside the circle. */
+.teamCell:nth-child(10) .teamBrandLogo {
+  left: 57%;
+  top: 30%;
+  width: 26%;
+  height: 46%;
+}
+
+/* Watermark tint: logos take on the board's pink, like the reference. */
+.teamBrandLogo img {
+  mix-blend-mode: multiply;
 }
 
 .teamBrandLogo img {
@@ -1233,10 +1265,10 @@
 @keyframes framePulse {
   0%,
   100% {
-    filter: drop-shadow(0 0 4px rgba(255, 200, 60, 0.35));
+    filter: drop-shadow(0 0 3px rgba(110, 130, 255, 0.4));
   }
   50% {
-    filter: drop-shadow(0 0 14px rgba(255, 210, 80, 0.75));
+    filter: drop-shadow(0 0 10px rgba(130, 150, 255, 0.85));
   }
 }
 
@@ -1244,13 +1276,45 @@
 .teamCellWin {
   z-index: 5;
   overflow: hidden;
-  border-radius: 0.15rem;
-  background: rgba(255, 220, 80, 0.1);
-  box-shadow:
-    inset 0 0 0 3px #ffe566,
-    inset 0 0 0 5px rgba(160, 100, 0, 0.65),
-    0 0 14px rgba(255, 210, 60, 0.65) !important;
-  animation: winPulse 0.9s ease-in-out infinite;
+  background: rgba(255, 220, 80, 0.16);
+}
+
+/* Gold cell edge (SVG, follows the round side too) — see CarWheel. */
+.cellEdges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 0 2px rgba(255, 214, 60, 0.95)) drop-shadow(0 0 5px rgba(255, 190, 40, 0.6));
+}
+
+.cellEdge {
+  opacity: 0;
+}
+
+.cellEdge rect,
+.cellEdge circle {
+  fill: none;
+  stroke: #ffe14d;
+  stroke-width: 2.6;
+}
+
+.cellEdgeWin {
+  opacity: 1;
+  animation: cellEdgePulse 0.9s ease-in-out infinite;
+}
+
+@keyframes cellEdgePulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
 }
 
 .teamCellWin .teamPool {
@@ -1263,22 +1327,6 @@
 .teamCellDim {
   opacity: 0.42;
   filter: saturate(0.65);
-}
-
-@keyframes winPulse {
-  0%,
-  100% {
-    box-shadow:
-      inset 0 0 0 2.5px #ffd54f,
-      inset 0 0 0 4.5px rgba(140, 90, 0, 0.55),
-      0 0 10px rgba(255, 200, 50, 0.4);
-  }
-  50% {
-    box-shadow:
-      inset 0 0 0 3.5px #ffe082,
-      inset 0 0 0 6px rgba(180, 120, 0, 0.6),
-      0 0 18px rgba(255, 220, 80, 0.7);
-  }
 }
 
 .investRow {
@@ -2281,4 +2329,589 @@
   font-weight: 500;
   box-shadow: 0 2px 0 #14081f;
   cursor: pointer;
+}
+
+/* ── Round-start banner (red band across the wheel, gold italic text) ── */
+.wheelWrap {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.startBanner {
+  position: absolute;
+  /* Full frame width (section has px-2) and on the wheel's centre, which
+     .wheelStage lifts by 1.65rem. */
+  left: -0.5rem;
+  right: -0.5rem;
+  top: calc(50% - 1.65rem);
+  height: clamp(4.4rem, calc(var(--frame-w) * 0.24), 5.6rem);
+  transform: translateY(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(196, 26, 46, 0) 0%,
+    rgba(206, 34, 54, 0.82) 10%,
+    rgba(226, 50, 66, 0.9) 50%,
+    rgba(206, 34, 54, 0.82) 90%,
+    rgba(196, 26, 46, 0) 100%
+  );
+  animation: startBannerIn 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+/* Glowing light streaks along the top and bottom edges */
+.startBanner::before,
+.startBanner::after {
+  content: '';
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.95) 18%,
+    #fff 50%,
+    rgba(255, 255, 255, 0.95) 82%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  box-shadow:
+    0 0 6px #fff,
+    0 0 16px rgba(255, 140, 160, 0.95);
+}
+
+.startBanner::before {
+  top: -2px;
+}
+
+.startBanner::after {
+  bottom: -2px;
+}
+
+/* A soft shine that runs across the band once */
+.startBannerSweep {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.startBannerSweep::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  left: -35%;
+  background: linear-gradient(
+    100deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.35) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: startBannerSweep 0.9s ease-out 0.25s both;
+}
+
+.startBannerText {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  line-height: 0.92;
+  font-size: clamp(1.9rem, calc(var(--frame-w) * 0.105), 2.6rem);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.01em;
+  transform: skewX(-6deg);
+  background: linear-gradient(180deg, #fff8e1 0%, #ffe3a3 40%, #e9b45c 75%, #c98a3a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #7d1220) drop-shadow(0 4px 6px rgba(40, 0, 8, 0.55));
+}
+
+.startBannerLine1 {
+  align-self: flex-start;
+}
+
+.startBannerLine2 {
+  align-self: flex-end;
+  margin-left: 1.4em;
+}
+
+/* Sports car beside "START", driving in from the right */
+.startBannerCar {
+  position: absolute;
+  z-index: 2;
+  left: 55%;
+  top: -4%;
+  height: 50%;
+  width: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 5px rgba(40, 0, 8, 0.5));
+  animation: startBannerCar 0.55s cubic-bezier(0.2, 0.8, 0.25, 1) 0.1s both;
+}
+
+@keyframes startBannerCar {
+  from {
+    opacity: 0;
+    transform: translateX(70%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Stop variant: indigo band, crossed flags behind centred white-pink text */
+.stopBanner {
+  background: linear-gradient(
+    90deg,
+    rgba(70, 52, 200, 0) 0%,
+    rgba(76, 58, 214, 0.86) 10%,
+    rgba(88, 66, 230, 0.92) 50%,
+    rgba(76, 58, 214, 0.86) 90%,
+    rgba(70, 52, 200, 0) 100%
+  );
+}
+
+.stopBanner::before,
+.stopBanner::after {
+  box-shadow:
+    0 0 6px #fff,
+    0 0 16px rgba(170, 160, 255, 0.95);
+}
+
+.stopBannerFlags {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 50%;
+  height: 165%;
+  width: auto;
+  transform: translate(-50%, -58%);
+  pointer-events: none;
+  filter: drop-shadow(0 4px 6px rgba(10, 0, 40, 0.5));
+  animation: stopBannerFlags 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.25) 0.05s both;
+}
+
+.stopBannerText {
+  z-index: 2;
+  align-items: center;
+  font-style: normal;
+  transform: none;
+  background: linear-gradient(180deg, #ffffff 0%, #fbe3f1 45%, #f2b6d6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 2px 0 #3a1f9a) drop-shadow(0 4px 6px rgba(20, 0, 60, 0.55));
+}
+
+@keyframes stopBannerFlags {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -58%) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -58%) scale(1);
+  }
+}
+
+/* "Ready" / "Go" after STOP: big glowing yellow italic word on the wheel */
+.callout {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 14rem;
+  top: calc(50% - 1.65rem);
+  transform: translateY(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.calloutText {
+  position: relative;
+  z-index: 2;
+  font-size: clamp(3.2rem, calc(var(--frame-w) * 0.18), 4.6rem);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  color: #fff36e;
+  -webkit-text-stroke: 3px #e07800;
+  paint-order: stroke fill;
+  text-shadow:
+    0 0 4px #fffbd0,
+    0 0 14px rgba(255, 214, 60, 1),
+    0 0 28px rgba(255, 150, 0, 0.95),
+    0 0 46px rgba(255, 110, 0, 0.75);
+  animation: calloutIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.35) both;
+}
+
+.calloutGo .calloutText {
+  font-size: clamp(3.8rem, calc(var(--frame-w) * 0.22), 5.6rem);
+}
+
+/* Light burst behind "Go": soft glow plus slowly turning rays (centred with
+   inset+margin so the spin transform has nothing else to fight). */
+.calloutBurst {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  margin: auto;
+  width: clamp(10rem, calc(var(--frame-w) * 0.56), 14rem);
+  height: clamp(10rem, calc(var(--frame-w) * 0.56), 14rem);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, rgba(255, 240, 170, 0.9) 0%, rgba(255, 190, 70, 0.5) 32%, rgba(255, 150, 40, 0) 66%),
+    repeating-conic-gradient(rgba(255, 236, 160, 0.45) 0deg 4deg, rgba(255, 236, 160, 0) 4deg 16deg);
+  -webkit-mask-image: radial-gradient(circle, #000 30%, transparent 70%);
+  mask-image: radial-gradient(circle, #000 30%, transparent 70%);
+  animation: calloutSpin 3s linear infinite;
+}
+
+@keyframes calloutIn {
+  from {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes calloutSpin {
+  from {
+    transform: rotate(0deg) scale(0.9);
+  }
+  to {
+    transform: rotate(360deg) scale(0.9);
+  }
+}
+
+@keyframes startBannerIn {
+  0% {
+    opacity: 0;
+    clip-path: inset(48% 0 48% 0);
+  }
+  100% {
+    opacity: 1;
+    /* Generous: the stop flags stick out well above and below the band. */
+    clip-path: inset(-200% -20% -200% -20%);
+  }
+}
+
+@keyframes startBannerSweep {
+  to {
+    left: 110%;
+  }
+}
+
+/* ── Result sheet: drops down over the lower half of the wheel ── */
+.resultSheetWrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 380;
+  pointer-events: auto;
+}
+
+.resultSheet {
+  position: relative;
+  height: 100%;
+  margin: 0 0.45rem;
+  padding: 3.7rem 0.7rem 0.8rem;
+  border-radius: 1.3rem 1.3rem 0 0;
+  background: linear-gradient(180deg, #4c2cb4 0%, #3b1f9a 45%, #301886 100%);
+  box-shadow:
+    0 -8px 26px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  container-type: size;
+  transform-origin: top center;
+  animation: resultDrop 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.05) both;
+}
+
+@keyframes resultDrop {
+  from {
+    opacity: 0;
+    transform: translateY(-18%) scaleY(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.resultHead {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(66%, 15.5rem);
+  /* Hangs from the sheet's top edge, like the reference. */
+  transform: translate(-50%, -10%);
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.45));
+}
+
+.resultHead img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.resultHead span {
+  position: absolute;
+  inset: 0 0 16% 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 800;
+  font-size: clamp(0.8rem, 3.6cqw, 1.05rem);
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.resultSecs {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.75rem;
+  color: #ffd84a;
+  font-weight: 900;
+  font-size: 1.3rem;
+  text-shadow: 0 2px 0 rgba(120, 60, 0, 0.6);
+}
+
+.resultHero {
+  position: relative;
+  flex-shrink: 0;
+  width: min(7.4rem, 30cqh);
+  height: min(7.4rem, 30cqh);
+  display: grid;
+  place-items: center;
+}
+
+.resultRays {
+  position: absolute;
+  inset: -45%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, rgba(170, 150, 255, 0.45) 0%, transparent 55%),
+    repeating-conic-gradient(rgba(255, 255, 255, 0.16) 0deg 7deg, transparent 7deg 20deg);
+  -webkit-mask-image: radial-gradient(circle, #000 18%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 18%, transparent 68%);
+  animation: resultRaysSpin 16s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes resultRaysSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.resultLogo {
+  position: relative;
+  width: 74%;
+  height: 74%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #ffffff 0%, #e6e8f2 70%, #c9cde0 100%);
+  box-shadow:
+    0 0 0 3px rgba(255, 255, 255, 0.9),
+    0 0 0 5px rgba(70, 40, 160, 0.6),
+    0 8px 20px rgba(0, 0, 0, 0.45);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  animation: resultPop 0.5s 0.15s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+.resultLogo img {
+  width: 76%;
+  height: 76%;
+  object-fit: contain;
+}
+
+@keyframes resultPop {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.resultStar {
+  position: absolute;
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: #c8b6ff;
+  opacity: 0.85;
+  animation: resultTwinkle 1.6s ease-in-out infinite;
+}
+
+.resultStar1 { left: -38%; top: 22%; }
+.resultStar2 { right: -38%; top: 12%; width: 1.3rem; height: 1.3rem; animation-delay: 0.4s; }
+.resultStar3 { left: -14%; bottom: -14%; width: 0.95rem; height: 0.95rem; animation-delay: 0.8s; }
+.resultStar4 { right: -16%; bottom: -10%; width: 0.85rem; height: 0.85rem; animation-delay: 1.2s; }
+
+@keyframes resultTwinkle {
+  0%,
+  100% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
+.resultMult {
+  margin-top: 0.15rem;
+  font-size: min(2.7rem, 11cqh);
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  color: #ffe14a;
+  text-shadow:
+    0 2px 0 #c27a00,
+    0 4px 10px rgba(0, 0, 0, 0.35),
+    0 0 14px rgba(255, 205, 40, 0.45);
+}
+
+.resultStatus {
+  margin-top: 0.3rem;
+  color: #fff;
+  font-size: min(0.95rem, 5cqh);
+  font-weight: 500;
+}
+
+.resultStatusWin {
+  color: #ffe14a;
+  font-weight: 800;
+}
+
+.resultTopBox {
+  width: 100%;
+  margin-top: 0.9rem;
+  padding: 0.55rem 0.4rem 0.65rem;
+  border-radius: 0.9rem;
+  background: rgba(28, 10, 92, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.resultTopTitle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  color: #fff;
+  font-size: min(0.92rem, 4.6cqh);
+  font-weight: 500;
+}
+
+.resultTopTitle span {
+  width: 2.4rem;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85));
+}
+
+.resultTopTitle span:last-child {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.85), transparent);
+}
+
+.resultTopRow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 0.5rem;
+}
+
+.resultTopItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.resultAvatar {
+  position: relative;
+  width: min(3.3rem, 14cqh);
+  height: min(3.3rem, 14cqh);
+}
+
+.resultAvatar > img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #2a1470;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
+}
+
+.resultRank {
+  position: absolute;
+  left: -0.2rem;
+  bottom: -0.15rem;
+  width: 1.25rem;
+  height: 1.3rem;
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  font-weight: 900;
+  color: #fff;
+  clip-path: polygon(0 18%, 25% 0, 50% 14%, 75% 0, 100% 18%, 100% 72%, 50% 100%, 0 72%);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+}
+
+.resultRank1 { background: linear-gradient(180deg, #ffd85a, #e49a12); }
+.resultRank2 { background: linear-gradient(180deg, #e4e8f0, #9aa3b5); }
+.resultRank3 { background: linear-gradient(180deg, #ffc27a, #c9701e); }
+
+.resultName {
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+.resultAmount {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+
+.resultAmount img {
+  width: 1rem;
+  height: 1rem;
+  object-fit: contain;
+}
+
+.resultNoWinner {
+  margin-top: 0.6rem;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.85rem;
 }

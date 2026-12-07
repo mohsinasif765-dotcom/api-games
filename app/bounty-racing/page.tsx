@@ -42,6 +42,54 @@ const MIN_FRAME_WIDTH = 390;
 // WebView sheets big; below ~540 the wheel labels start to overlap logos.
 const MIN_FRAME_HEIGHT = 560;
 
+/** Round music: one shared AudioContext and decoded loop for the page. */
+/** STOP banner → "Go" (matches the voice in stop-ready-go.mp3); the wheel starts here. */
+const SPIN_AFTER_CLOSE_MS = 3750;
+/** Result sheet on screen; must end before the next round opens. */
+const RESULT_SHEET_MS = 4000;
+const BG_MUSIC_URL = '/sounds/car/bg-loop.mp3';
+/** Exact loop length (end already crossfaded into the start). */
+const BG_LOOP_SECS = 228659 / 44100;
+let musicCtx: AudioContext | null = null;
+let musicBuf: Promise<{ buffer: AudioBuffer; start: number } | null> | null = null;
+
+function getMusicCtx(): AudioContext | null {
+  if (musicCtx) return musicCtx;
+  if (typeof window === 'undefined') return null;
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  try {
+    musicCtx = new Ctx();
+  } catch {
+    return null;
+  }
+  return musicCtx;
+}
+
+function loadMusicBuffer(ctx: AudioContext) {
+  if (!musicBuf) {
+    musicBuf = fetch(BG_MUSIC_URL)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((data) => ctx.decodeAudioData(data))
+      .then((buffer) => {
+        // Some decoders keep the MP3 encoder delay as leading silence: skip it.
+        const ch = buffer.getChannelData(0);
+        let i = 0;
+        const max = Math.min(ch.length, Math.floor(buffer.sampleRate * 0.1));
+        while (i < max && Math.abs(ch[i]) < 1e-4) i += 1;
+        const start = i >= max ? 0 : i / buffer.sampleRate;
+        return { buffer, start };
+      })
+      .catch(() => {
+        musicBuf = null;
+        return null;
+      });
+  }
+  return musicBuf;
+}
+
 export default function GamePage() {
   // Store key before any poll effect runs (URL → sessionStorage).
   if (typeof window !== 'undefined') {
@@ -70,6 +118,8 @@ export default function GamePage() {
   const [chipOnBox, setChipOnBox] = useState<Record<string, number>>({});
   const [selectedChip, setSelectedChip] = useState(200);
   const [showStartBetting, setShowStartBetting] = useState(false);
+  /** Betting-closed sequence on the wheel: STOP BETTING → Ready → Go. */
+  const [closePhase, setClosePhase] = useState<'stop' | 'ready' | 'go' | null>(null);
   const [roundBusy, setRoundBusy] = useState(false);
   const [winnerInfo, setWinnerInfo] = useState<WinnerInfo | null>(null);
   const [flyingCoins, setFlyingCoins] = useState<FlyingCoin[]>([]);
@@ -116,6 +166,7 @@ export default function GamePage() {
 
   const personIconRef = useRef<HTMLElement | null>(null);
   const brandRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const wheelWrapRef = useRef<HTMLDivElement | null>(null);
   const chipBtnRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const hudRef = useRef<HTMLDivElement | null>(null);
   const balanceRef = useRef<HTMLDivElement | null>(null);
@@ -403,13 +454,24 @@ export default function GamePage() {
       ) {
         void spin.play().catch(() => {});
       }
+      // Browsers start Web Audio suspended until the first tap.
+      const ctx = getMusicCtx();
+      if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {});
+      const round = currentRoundRef.current;
+      if (round?.status === 'betting' && round.id && prevShownSecsRef.current > 0) {
+        startTimerSoundRef.current(String(round.id), prevShownSecsRef.current);
+      }
     };
     window.addEventListener('pointerdown', unlock);
     return () => window.removeEventListener('pointerdown', unlock);
   }, []);
 
   const spinAudioRef = useRef<HTMLAudioElement | null>(null);
-  const timerAudioRef = useRef<HTMLAudioElement | null>(null);
+  const timerAudioRef = useRef<{
+    ctx: AudioContext;
+    src: AudioBufferSourceNode;
+    gain: GainNode;
+  } | null>(null);
   const timerAudioGenRef = useRef(0);
   const timerAudioRoundRef = useRef<string | null>(null);
   const timerStartRoundRef = useRef<string | null>(null);
@@ -438,63 +500,70 @@ export default function GamePage() {
 
   const stopTimerSound = useCallback(() => {
     timerAudioGenRef.current += 1;
-    const audio = timerAudioRef.current;
-    if (!audio) return;
-    audio.pause();
-    audio.currentTime = 0;
+    const node = timerAudioRef.current;
+    if (!node) return;
     timerAudioRef.current = null;
+    // Short fade instead of a hard cut.
+    const t = node.ctx.currentTime;
+    try {
+      node.gain.gain.cancelScheduledValues(t);
+      node.gain.gain.setValueAtTime(node.gain.gain.value, t);
+      node.gain.gain.linearRampToValueAtTime(0, t + 0.15);
+      node.src.stop(t + 0.16);
+    } catch {
+      /* already stopped */
+    }
   }, []);
 
   const startTimerSound = useCallback((roundId: string, secs: number) => {
+    void secs;
     if (phaseLockRef.current || spinningForRoundRef.current || spinIntervalRef.current != null) return;
     if (isMutedRef.current) return;
     if (musicVolumeRef.current <= 0.01) return;
-    // 640 KB: never compete with the first screen for the network.
+    // Round music: never compete with the first screen for the network.
     if (showSplashRef.current || document.hidden) return;
-    let existing = timerAudioRef.current;
-    if (existing && timerAudioRoundRef.current === roundId) {
-      if (existing.paused) void existing.play().catch(() => {});
-      return;
-    }
-    if (existing) {
-      existing.pause();
-      existing.currentTime = 0;
-    }
+    const ctx = getMusicCtx();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
     timerAudioRoundRef.current = roundId;
+    // Already playing: the loop just carries on into the new round.
+    if (timerAudioRef.current) return;
     const gen = ++timerAudioGenRef.current;
-    const audio = new Audio('/sounds/timer_bed.mp3?v=6');
-    audio.loop = true;
-    audio.volume = musicVolumeRef.current;
-    timerAudioRef.current = audio;
-    const begin = () => {
-      if (gen !== timerAudioGenRef.current || timerAudioRef.current !== audio) return;
-      if (isMutedRef.current || phaseLockRef.current || spinningForRoundRef.current) {
-        audio.pause();
-        return;
-      }
-      void audio.play().then(() => {
-        if (gen !== timerAudioGenRef.current || phaseLockRef.current || spinningForRoundRef.current) {
-          audio.pause();
-        }
-      }).catch(() => {});
-    };
-    if (audio.readyState >= 1) begin();
-    else audio.addEventListener('loadedmetadata', begin, { once: true });
+    void loadMusicBuffer(ctx).then((buf) => {
+      if (!buf || gen !== timerAudioGenRef.current || timerAudioRef.current) return;
+      if (isMutedRef.current || phaseLockRef.current || spinningForRoundRef.current) return;
+      if (document.hidden) return;
+      // Web Audio loops sample-exact; <audio loop> leaves a gap with MP3.
+      const src = ctx.createBufferSource();
+      src.buffer = buf.buffer;
+      src.loop = true;
+      src.loopStart = buf.start;
+      src.loopEnd = buf.start + BG_LOOP_SECS;
+      const gain = ctx.createGain();
+      const t = ctx.currentTime;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(musicVolumeRef.current, t + 0.3);
+      src.connect(gain).connect(ctx.destination);
+      src.start(t, buf.start);
+      timerAudioRef.current = { ctx, src, gain };
+    });
   }, []);
+  const startTimerSoundRef = useRef(startTimerSound);
+  startTimerSoundRef.current = startTimerSound;
 
   const startCarSound = useCallback(() => {
     if (isMutedRef.current || sfxVolumeRef.current <= 0.01) return;
     stopTimerSound();
     let audio = spinAudioRef.current;
     if (!audio) {
-      const spin = new Audio('/sounds/car_spin.mp3?v=4');
+      const spin = new Audio('/sounds/car/spin.mp3');
       audio = spin;
       spin.preload = 'auto';
       spin.loop = false;
       spin.addEventListener('ended', () => {
         if (spinAudioRef.current !== spin) return;
         if (spinIntervalRef.current == null && !phaseLockRef.current) return;
-        spin.currentTime = 0.45;
+        spin.currentTime = 0.2;
         void spin.play().catch(() => {});
       });
       spinAudioRef.current = spin;
@@ -558,12 +627,12 @@ export default function GamePage() {
   useEffect(() => {
     const music = timerAudioRef.current;
     if (music) {
-      music.volume = musicVolume;
-      if (musicVolume <= 0.01) music.pause();
+      if (musicVolume <= 0.01) stopTimerSound();
+      else music.gain.gain.setTargetAtTime(musicVolume, music.ctx.currentTime, 0.05);
     }
     const spin = spinAudioRef.current;
     if (spin) spin.volume = Math.min(1, 0.9 * sfxVolume);
-  }, [musicVolume, sfxVolume]);
+  }, [musicVolume, sfxVolume, stopTimerSound]);
 
   const triggerSpin = useCallback(
     (winnerId: string, roundId: string) => {
@@ -604,38 +673,63 @@ export default function GamePage() {
 
       // The reveal comes before the server settles (15 s spin): `win` is null
       // until then, so derive it from the winning stake.
-      const fetchWinner = async (myStake: number): Promise<WinnerInfo> => {
+      const fetchWinner = async (myStake: number, myBet: number): Promise<WinnerInfo> => {
+        const liveRound = currentRoundRef.current;
+        const sameLive = String(liveRound?.id ?? '') === roundId;
+        // Car rounds have no round_number: use the close time (UTC, same for
+        // every player) as MMDDhhmmss, like the reference's long round no.
+        const closeMs = sameLive ? Date.parse(String(liveRound?.betting_ends_at ?? '')) : NaN;
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const roundNo =
+          sameLive && liveRound?.round_number != null
+            ? String(liveRound.round_number)
+            : Number.isFinite(closeMs)
+              ? (() => {
+                  const d = new Date(closeMs);
+                  return `${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}`;
+                })()
+              : roundId.replace(/-/g, '').slice(-8).toUpperCase();
+        const base = { brand: winner, myBet, roundNo, myWin: myStake * winner.multiplier };
         const none: WinnerInfo = {
+          ...base,
           name: 'No Winner This Round',
           amount: 0,
           avatar: '/splash_logo.webp',
-          brand: winner,
           isUserWin: false,
+          top: [],
         };
         const mine: WinnerInfo = {
+          ...base,
           name: 'You',
           amount: myStake * winner.multiplier,
           avatar: '/splash_logo.webp',
-          brand: winner,
           isUserWin: true,
+          top: [{ name: 'You', avatar: '/splash_logo.webp', amount: myStake * winner.multiplier }],
         };
         if (!getStoredApiKey()) return myStake > 0 ? mine : none;
         const res = await Promise.race([
-          fetchRoundRank('car_roulette', roundId, 1),
+          fetchRoundRank('car_roulette', roundId, 3),
           new Promise<null>((r) => window.setTimeout(() => r(null), 2500)),
         ]);
-        const top = res?.ok ? res.data.rows[0] : undefined;
-        if (!top) return myStake > 0 ? mine : none;
+        const rows = res?.ok ? res.data.rows : [];
+        const top = rows.slice(0, 3).map((row) => ({
+          name: row.username,
+          avatar: row.avatarUrl || '/splash_logo.webp',
+          amount: Number(row.win ?? (row.bet ?? row.amount) * winner.multiplier),
+        }));
+        if (!top[0]) return myStake > 0 ? mine : none;
         return {
-          name: top.username,
-          amount: Number(top.win ?? (top.bet ?? top.amount) * winner.multiplier),
-          avatar: top.avatarUrl || '/splash_logo.webp',
-          brand: winner,
-          isUserWin: top.playerId === userIdRef.current || myStake > 0,
+          ...base,
+          name: top[0].name,
+          amount: top[0].amount,
+          avatar: top[0].avatar,
+          isUserWin: rows[0].playerId === userIdRef.current || myStake > 0,
+          top,
         };
       };
 
-      const laps = lite ? 4 : 5;
+      // 4 laps: the spin starts at "Go", so it must end before the next round.
+      const laps = 4;
       const steps = laps * RING_ICONS.length + targetRing;
       let step = 0;
       const tickMs = lite ? 70 : 90;
@@ -658,10 +752,10 @@ export default function GamePage() {
           setWinningBrand(winner);
           setHistory((prev) => [winner.id, ...prev].slice(0, 10));
           stopSpinSound();
+          playSound('car/win.mp3', { volume: 0.9 });
           // Keep the next timer hidden until the wheel has stopped and the win popup is done.
           winPopupTimerRef.current = window.setTimeout(() => {
             winPopupTimerRef.current = null;
-            playSound('win.mp3', { volume: 0.75 });
             // Read now, not at spin start: a bet refused at the close is undone.
             const myStake = currentBetsRef.current[winner.id] || 0;
             if (myStake > 0) {
@@ -675,7 +769,11 @@ export default function GamePage() {
                 }),
               );
             }
-            void fetchWinner(myStake).then((winnerData) => {
+            const myBet = Object.values(currentBetsRef.current).reduce(
+              (sum: number, v) => sum + (Number(v) || 0),
+              0,
+            );
+            void fetchWinner(myStake, myBet).then((winnerData) => {
               setWinnerInfo(winnerData);
               releaseChipsRef.current(winnerData);
               window.setTimeout(() => {
@@ -684,7 +782,7 @@ export default function GamePage() {
                 spinningForRoundRef.current = null;
                 setRoundBusy(false);
                 void advanceAfterSpinRef.current?.(roundId);
-              }, 2500);
+              }, RESULT_SHEET_MS);
             });
           }, 700);
         }
@@ -706,16 +804,24 @@ export default function GamePage() {
       if (phaseLockRef.current) return;
       if (spinningForRoundRef.current != null) return;
 
-      if (owedSpinRoundRef.current === roundId) {
-        triggerSpin(String(round.winner_result), roundId);
-        return;
-      }
-
+      // Timer already hit 00 here: no need to wait for betting_ends_at.
+      const owed = owedSpinRoundRef.current === roundId;
       const sameRound = String(currentRoundRef.current?.id || '') === roundId;
       const endRaw = sameRound ? currentRoundRef.current?.betting_ends_at : null;
       const endMs = endRaw ? new Date(String(endRaw)).getTime() : NaN;
       const now = Date.now() - skewMsRef.current;
-      if (Number.isFinite(endMs) && now < endMs - 150) {
+      let waitMs = !owed && Number.isFinite(endMs) ? endMs - now : 0;
+      // Watched the betting close: the wheel waits for "Go" of STOP → Ready → Go.
+      if (openSeenRoundRef.current === roundId) {
+        const shown = stopShownRef.current;
+        waitMs =
+          shown && shown.id === roundId
+            ? shown.at + SPIN_AFTER_CLOSE_MS - Date.now()
+            : Number.isFinite(endMs)
+              ? endMs + SPIN_AFTER_CLOSE_MS - now
+              : 0;
+      }
+      if (waitMs > 150) {
         if (spinDelayRoundRef.current === roundId) return;
         spinDelayRoundRef.current = roundId;
         window.setTimeout(() => {
@@ -724,7 +830,7 @@ export default function GamePage() {
           if (!live || String(live.id) !== roundId) return;
           if (live.status !== 'spinning' || !live.winner_result) return;
           triggerSpin(String(live.winner_result), roundId);
-        }, Math.max(0, endMs - now));
+        }, waitMs);
         return;
       }
 
@@ -736,6 +842,10 @@ export default function GamePage() {
   const maybeStartSpinRef = useRef(maybeStartSpin);
   maybeStartSpinRef.current = maybeStartSpin;
   const spinDelayRoundRef = useRef<string | null>(null);
+  // Round whose betting clock we have seen counting (> 0). A new round
+  // arrives while the clock still shows the old 00, which is not a close.
+  const openSeenRoundRef = useRef<string | null>(null);
+  const stopShownRef = useRef<{ id: string; at: number } | null>(null);
   const advanceAfterSpinRef = useRef<
     ((roundId?: string | null) => Promise<void>) | null
   >(null);
@@ -1178,7 +1288,7 @@ export default function GamePage() {
         const nowMs = Date.now();
         if (nowMs - startSoundAtRef.current > 2500) {
           startSoundAtRef.current = nowMs;
-          playSound('start_betting.mp3', { volume: 0.85 });
+          playSound('car/start.mp3', { volume: 0.9 });
         }
         setShowStartBetting(true);
         window.setTimeout(() => setShowStartBetting(false), 1800);
@@ -1192,7 +1302,7 @@ export default function GamePage() {
       if (Number.isFinite(endMs) && nowAligned < endMs - 400) return;
       timerEndRoundRef.current = roundId;
       stopTimerSound();
-      playSound('timer_end.mp3', { volume: 0.95 });
+      playSound('car/stop-ready-go.mp3', { volume: 0.95 });
     }
   };
 
@@ -1207,6 +1317,36 @@ export default function GamePage() {
   useEffect(() => {
     maybeStartSpin(currentRound);
   }, [currentRound?.id, currentRound?.status, currentRound?.winner_result, maybeStartSpin]);
+
+  // "STOP BETTING" once per round: when the clock shows 00 while betting, or
+  // when the server's spin arrives first (whichever comes first).
+  const stopBannerRoundRef = useRef<string | null>(null);
+  useEffect(() => {
+    const id = currentRound?.id ? String(currentRound.id) : null;
+    if (!id || stopBannerRoundRef.current === id) return;
+    if (currentRound?.status === 'betting' && countdownSecs > 0) {
+      openSeenRoundRef.current = id;
+      return;
+    }
+    const closed =
+      (currentRound?.status === 'betting' && countdownSecs === 0 && !roundBusy) ||
+      currentRound?.status === 'spinning';
+    if (!closed) return;
+    // Never saw this round open (page opened late): no banner.
+    if (openSeenRoundRef.current !== id) {
+      if (currentRound?.status === 'spinning') stopBannerRoundRef.current = id;
+      return;
+    }
+    stopBannerRoundRef.current = id;
+    stopShownRef.current = { id, at: Date.now() };
+    setShowStartBetting(false);
+    setClosePhase('stop');
+    // Not cleared on re-run: the status flips to spinning right after, and
+    // the sequence must still run to the end.
+    window.setTimeout(() => setClosePhase('ready'), 2700);
+    window.setTimeout(() => setClosePhase('go'), SPIN_AFTER_CLOSE_MS);
+    window.setTimeout(() => setClosePhase(null), 4500);
+  }, [currentRound?.id, currentRound?.status, countdownSecs, roundBusy]);
 
   // Timer hit 0 — wait for the server's spin.
   useEffect(() => {
@@ -1481,6 +1621,7 @@ export default function GamePage() {
             </div>
 
             <section className="relative flex min-h-0 w-full flex-1 flex-col items-center justify-center px-2">
+              <div className={styles.wheelWrap} ref={wheelWrapRef}>
               <CarWheel
                 brands={CAR_BRANDS}
                 currentBets={currentBets}
@@ -1500,6 +1641,55 @@ export default function GamePage() {
                 onBet={placeBet}
                 brandRefs={brandRefs}
               />
+              {/* Round-start banner across the wheel's middle */}
+              {showStartBetting && !roundBusy && (
+                <div className={styles.startBanner} aria-live="polite">
+                  <span className={styles.startBannerSweep} aria-hidden />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/assets/car/banner-car.webp"
+                    alt=""
+                    className={styles.startBannerCar}
+                    draggable={false}
+                  />
+                  <span className={styles.startBannerText}>
+                    <span className={styles.startBannerLine1}>START</span>
+                    <span className={styles.startBannerLine2}>BETTING</span>
+                  </span>
+                </div>
+              )}
+              {/* Betting closed: blue band with crossed race flags */}
+              {closePhase === 'stop' && (
+                <div
+                  className={`${styles.startBanner} ${styles.stopBanner}`}
+                  aria-live="polite"
+                >
+                  <span className={styles.startBannerSweep} aria-hidden />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/assets/car/banner-flags.webp"
+                    alt=""
+                    className={styles.stopBannerFlags}
+                    draggable={false}
+                  />
+                  <span className={`${styles.startBannerText} ${styles.stopBannerText}`}>
+                    <span>STOP</span>
+                    <span>BETTING</span>
+                  </span>
+                </div>
+              )}
+              {closePhase === 'ready' && (
+                <div key="ready" className={styles.callout} aria-live="polite">
+                  <span className={styles.calloutText}>Ready</span>
+                </div>
+              )}
+              {closePhase === 'go' && (
+                <div key="go" className={`${styles.callout} ${styles.calloutGo}`} aria-live="polite">
+                  <span className={styles.calloutBurst} aria-hidden />
+                  <span className={styles.calloutText}>Go</span>
+                </div>
+              )}
+              </div>
 
               <div className={styles.historyBlock}>
                 <div className={styles.historyRow} aria-label="Result history">
@@ -1534,16 +1724,12 @@ export default function GamePage() {
               chipRefs={chipBtnRefs}
             />
 
-            {showStartBetting && !roundBusy && (
-              <div className={`${styles.phaseBanner} ${styles.phaseStart}`}>
-                START BETTING
-              </div>
-            )}
 
             <CarWinnerBanner
               winnerInfo={winnerInfo}
               lite={lite}
-              roundNo={currentRound?.id?.toString().slice(-4) || '000'}
+              anchorRef={wheelWrapRef}
+              durationMs={RESULT_SHEET_MS}
             />
 
             <FlyingCoinsLayer

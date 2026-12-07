@@ -1,9 +1,8 @@
 'use client';
 
-import React, { type RefObject } from 'react';
+import React, { useId, type RefObject } from 'react';
 import {
   BET_GRID_ORDER,
-  EMPTY_GREEN_RING,
   PITCH_GRID_PCT,
   RING_ICONS,
   RING_LOGO_RADIUS_PCT,
@@ -35,6 +34,13 @@ type CarWheelProps = {
   brandRefs: RefObject<Record<string, HTMLButtonElement | null>>;
 };
 
+/* Bet grid in pitch units (0–100): 2 columns × 5 rows. */
+const CELL_W = 50;
+const CELL_H = 100 / 5;
+function cellRect(index: number) {
+  return { x: (index % 2) * CELL_W, y: Math.floor(index / 2) * CELL_H, width: CELL_W, height: CELL_H };
+}
+
 function CarWheelInner({
   currentBets,
   allBets = {},
@@ -49,18 +55,12 @@ function CarWheelInner({
   brandRefs,
 }: CarWheelProps) {
   const winId = winningBrand?.id ?? null;
+  const uid = useId().replace(/:/g, '');
 
   return (
     <div className={styles.wheelStage}>
-      {/* 1) Green ring — football layout */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={EMPTY_GREEN_RING}
-        alt=""
-        className={styles.greenRing}
-        draggable={false}
-      />
-      <div className={styles.greenRingTint} aria-hidden />
+      {/* 1) Raised red band the outer logos sit on (pure CSS, no image) */}
+      <div className={styles.wheelBand} aria-hidden />
 
       {/* 2–3) Round-clipped hub + bet boxes (car logos only) */}
       <div
@@ -140,7 +140,44 @@ function CarWheelInner({
             );
           })}
         </div>
+
+        {/* Winning box: gold edge that follows the cell, round side included. */}
+        <svg className={styles.cellEdges} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+          <defs>
+            <clipPath id={`${uid}-circle`}>
+              <circle cx="50" cy="50" r="50" />
+            </clipPath>
+            {BET_GRID_ORDER.map((brandId, index) => (
+              <clipPath key={brandId} id={`${uid}-cell-${index}`}>
+                <rect {...cellRect(index)} />
+              </clipPath>
+            ))}
+          </defs>
+          {BET_GRID_ORDER.map((brandId, index) => (
+            <g
+              key={brandId}
+              className={`${styles.cellEdge} ${winId === brandId ? styles.cellEdgeWin : ''}`}
+              clipPath={`url(#${uid}-circle)`}
+            >
+              {/* Strokes are double width: the clip keeps only the inner half. */}
+              <g clipPath={`url(#${uid}-cell-${index})`}>
+                <rect {...cellRect(index)} />
+                <circle cx="50" cy="50" r="50" />
+              </g>
+            </g>
+          ))}
+        </svg>
       </div>
+
+      {/* Board sits recessed inside the band */}
+      <div
+        className={styles.pitchRim}
+        style={{
+          width: `${PITCH_GRID_PCT}%`,
+          height: `${PITCH_GRID_PCT}%`,
+        }}
+        aria-hidden
+      />
 
       {/* 4) Outer car logos on ring */}
       <div
@@ -166,7 +203,7 @@ function CarWheelInner({
               style={{
                 left: `${x}%`,
                 top: `${y}%`,
-                width: `${RING_LOGO_SIZE_PCT}%`,
+                width: `${RING_LOGO_SIZE_PCT * (icon.wide ?? 1)}%`,
                 height: `${RING_LOGO_SIZE_PCT}%`,
               }}
             >
@@ -177,15 +214,12 @@ function CarWheelInner({
         })}
       </div>
 
-      {/* 5) Blue frame */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/assets/goole-fream.png"
-        alt=""
-        className={`${styles.goldFrame} ${
+      {/* 5) Thin blue outer rim */}
+      <div
+        className={`${styles.wheelRim} ${
           roundBetting && !lite ? styles.wheelFramePulse : ''
         }`}
-        draggable={false}
+        aria-hidden
       />
     </div>
   );
