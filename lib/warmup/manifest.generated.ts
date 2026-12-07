@@ -330,17 +330,19 @@ export const GENERATED_WARMUP_GAMES: Record<string, { path: string; assets: read
   "pizza": {
     "path": "/pizza",
     "assets": [
-      "/pizza/big_eater_logo.webp",
-      "/pizza/burger.webp",
-      "/pizza/donut.webp",
-      "/pizza/fries.webp",
-      "/pizza/icecream.webp",
-      "/pizza/pizza.webp",
-      "/pizza/soda.webp",
-      "/pizza/taco.webp",
-      "/pizza/water.webp",
+      "/pizza/big_eater_splash.webp",
+      "/pizza/icons/corn.webp",
+      "/pizza/icons/drumsticks.webp",
+      "/pizza/icons/mushrooms.webp",
+      "/pizza/icons/radish.webp",
+      "/pizza/icons/sausages.webp",
+      "/pizza/icons/shrimp.webp",
+      "/pizza/icons/steak.webp",
+      "/pizza/icons/tomato.webp",
       "/sounds/bet.mp3",
-      "/sounds/win.mp3"
+      "/sounds/bigeater/bg-loop.mp3",
+      "/sounds/bigeater/result.mp3",
+      "/sounds/bigeater/spin.mp3"
     ]
   },
   "teen-patti": {
