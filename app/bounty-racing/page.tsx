@@ -8,7 +8,7 @@ import { bootstrapPlayerSession } from '@/lib/bootstrapPlayerSession';
 import { useGameRoundSocket } from '@/lib/useGameRoundSocket';
 import { useGameViewport } from '@/components/useGameViewport';
 import { BET_TAP_DEBOUNCE_MS, isMobileLite } from '@/lib/mobileLite';
-import { wouldExceedOptionCap, betCapToast, parseBetRpcError } from '@/lib/betOptionCap';
+import { parseBetRpcError } from '@/lib/betOptionCap';
 import {
   fetchGameConfig,
   fetchGameRound,
@@ -1149,11 +1149,6 @@ export default function GamePage() {
     if (balance < selectedChip) {
       console.log('[GamePage] Insufficient balance. Redirecting to wallet...');
       void import('@/lib/flutter-bridge').then(({ openWallet }) => openWallet());
-      return;
-    }
-
-    if (wouldExceedOptionCap(currentBets, brandId, CAR_BRANDS.length)) {
-      showToast(betCapToast(CAR_BRANDS.length));
       return;
     }
 

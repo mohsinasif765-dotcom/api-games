@@ -22,17 +22,12 @@ import {
 } from '@/lib/gameGateway';
 import { reportGameWin } from '@/lib/flutter-bridge';
 import { fetchUserCoins } from '@/lib/applyWinBalance';
-import {
-  wouldExceedOptionCap,
-  betCapToast,
-  parseBetRpcError,
-} from '@/lib/betOptionCap';
+import { parseBetRpcError } from '@/lib/betOptionCap';
 import {
   startSmoothBoardSpin,
   type SmoothBoardSpinHandle,
 } from '@/lib/smoothBoardSpin';
 import {
-  TEAMS,
   GAME_NAME,
   GAME_SLUG,
   teamById,
@@ -565,11 +560,6 @@ export class FootballController {
       return false;
     }
     if (this.balance < amount) return false;
-
-    if (wouldExceedOptionCap(this.currentBets, optionId, TEAMS.length)) {
-      this.toast(betCapToast(TEAMS.length));
-      return false;
-    }
 
     const prevAll = { ...this.allBets };
 
