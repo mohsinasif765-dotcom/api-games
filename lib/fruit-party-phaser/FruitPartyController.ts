@@ -180,6 +180,8 @@ export class FruitPartyController {
       this.balance = session.balance;
       this.emit('balance', this.balance);
       this.gameId = session.gameId;
+      // Past winners from /boot: the result strip is full on open.
+      if (session.recentResults.length) this.history = session.recentResults.slice(-12);
       if (session.round?.id) {
         round = session.round as unknown as GameRound;
         this.currentRound = round;

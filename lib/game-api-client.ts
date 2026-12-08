@@ -164,6 +164,8 @@ export type BootResponse = MeResponse & {
   };
   game_id: string;
   round: Record<string, unknown> | null;
+  /** Past winners of this tenant's chain, newest first (older gateways omit it). */
+  recent_results?: string[];
   server_now: string;
 };
 

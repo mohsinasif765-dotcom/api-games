@@ -1046,6 +1046,10 @@ export default function GamePage() {
               setGameId(boot.gameId);
               gameIdRef.current = boot.gameId;
             }
+            // Past winners (newest first here): results strip is full on open.
+            if (boot.recentResults.length) {
+              setHistory([...boot.recentResults].reverse().slice(0, 10));
+            }
             if (boot.round) {
               setCurrentRound(boot.round);
               seedClockFromRound(boot.round);

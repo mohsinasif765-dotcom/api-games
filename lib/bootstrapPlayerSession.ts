@@ -23,6 +23,8 @@ export type BootstrappedSession = {
   /** Client clock around the request that produced serverNow (for ClockSync). */
   serverNowSentAt: number | null;
   serverNowReceivedAt: number | null;
+  /** Past winners, OLDEST first (last = latest); empty if unknown. */
+  recentResults: string[];
 };
 
 /**
@@ -47,6 +49,7 @@ export async function bootstrapPlayerSession(
   let serverNow: string | null = null;
   let serverNowSentAt: number | null = null;
   let serverNowReceivedAt: number | null = null;
+  let recentResults: string[] = [];
 
   if (apiKey) {
     const sentAt = Date.now();
@@ -61,6 +64,9 @@ export async function bootstrapPlayerSession(
       gameId = boot.data.game_id || boot.data.game?.id || null;
       round = (boot.data.round as Record<string, unknown>) || null;
       serverNow = boot.data.server_now;
+      recentResults = Array.isArray(boot.data.recent_results)
+        ? boot.data.recent_results.map(String).reverse()
+        : [];
     } else {
       // Back-compat if /boot missing on older deploy — fetch in parallel.
       const roundSentAt = Date.now();
@@ -111,6 +117,7 @@ export async function bootstrapPlayerSession(
     serverNow,
     serverNowSentAt,
     serverNowReceivedAt,
+    recentResults,
   };
 }
 

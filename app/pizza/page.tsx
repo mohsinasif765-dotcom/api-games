@@ -587,6 +587,10 @@ export default function PizzaGamePage() {
             setGameId(boot.gameId);
             gameIdRef.current = boot.gameId;
           }
+          // Past winners (newest first here): results strip is full on open.
+          if (boot.recentResults.length) {
+            setGameHistory([...boot.recentResults].reverse().slice(0, 20));
+          }
           if (boot.round) {
             setCurrentRound(boot.round);
             seedClockFromRound(boot.round as any);
