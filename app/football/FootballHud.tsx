@@ -1,6 +1,6 @@
 'use client';
 
-import { RefObject, useEffect, useRef, useState } from 'react';
+import { RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   BET_GRID_ORDER,
   CHIPS,
@@ -17,9 +17,11 @@ import {
   segmentAngleDeg,
   teamById,
 } from '@/lib/football-phaser/config';
-import type {
-  FootballController,
-  GameRound,
+import {
+  SPIN_INTRO_MS,
+  SPIN_READY_AT_MS,
+  type FootballController,
+  type GameRound,
 } from '@/lib/football-phaser/FootballController';
 import { closeGame } from '@/lib/flutter-bridge';
 import type { RoundRankRow } from '@/lib/game-api-client';
@@ -31,6 +33,24 @@ type Props = {
   controller: FootballController | null;
   canvasHostRef: RefObject<HTMLDivElement | null>;
 };
+
+/**
+ * Round number for the result sheet. Football rounds have no round_number:
+ * use the betting close time (UTC, the same for every player) as MMDDhhmmss.
+ */
+function resultRoundNo(round: GameRound | null, roundId: string): string {
+  if (round?.id === roundId && round.round_number != null) return String(round.round_number);
+  const ms = round?.id === roundId ? Date.parse(String(round.betting_ends_at ?? '')) : NaN;
+  if (!Number.isFinite(ms)) return roundId.replace(/-/g, '').slice(-8).toUpperCase();
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`;
+}
+
+/** "Go" stays this long once the wheel starts. */
+const GO_CALLOUT_MS = 800;
+/** How long the "Start selection" band stays. */
+const START_BANNER_MS = 2200;
 
 function chipImageForAmount(amount: number): string {
   const exact = CHIPS.find((c) => c.amount === amount);
@@ -59,6 +79,8 @@ export function FootballHud({
   const [history, setHistory] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [showStart, setShowStart] = useState(false);
+  /** Betting closed: STOP SELECTION band → "Ready" → "Go" (wheel starts on Go). */
+  const [closePhase, setClosePhase] = useState<'stop' | 'ready' | 'go' | null>(null);
   const [spinning, setSpinning] = useState(false);
   const [winHighlight, setWinHighlight] = useState<string | null>(null);
   const [spinIndex, setSpinIndex] = useState<number | null>(null);
@@ -76,6 +98,21 @@ export function FootballHud({
 
   const chipRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const spinIndexRef = useRef<number | null>(null);
+  const winPopupOpenRef = useRef(false);
+  const wheelStageRef = useRef<HTMLDivElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  /** Result sheet's top edge (px in its parent): it drops over the wheel. */
+  const [sheetTop, setSheetTop] = useState<number | null>(null);
+  const startPendingRef = useRef(false);
+  const startTimerRef = useRef(0);
+
+  /** "Start selection" band + its sound. */
+  const showStartBand = useCallback(() => {
+    setShowStart(true);
+    controller?.playSound('/sounds/football/start-selection.mp3');
+    window.clearTimeout(startTimerRef.current);
+    startTimerRef.current = window.setTimeout(() => setShowStart(false), START_BANNER_MS);
+  }, [controller]);
 
   useEffect(() => {
     if (!controller) return;
@@ -90,6 +127,11 @@ export function FootballHud({
     setBets({ ...controller.currentBets });
     setAllBets({ ...controller.allBets });
 
+    let closeTimers: number[] = [];
+    const clearClose = () => {
+      closeTimers.forEach((t) => window.clearTimeout(t));
+      closeTimers = [];
+    };
     const offs = [
       controller.on('balance', setBalance),
       controller.on('bets', (payload) => {
@@ -107,22 +149,37 @@ export function FootballHud({
         window.setTimeout(() => setToast(null), 2200);
       }),
       controller.on('startBetting', () => {
-        setShowStart(true);
+        clearClose();
+        setClosePhase(null);
         setSpinning(false);
         setWinHighlight(null);
         setSpinIndex(null);
         setWinLogoIndex(null);
-        // Keep result popup (Lucky77 pattern) — timer / next spinStart clears it
-        window.setTimeout(() => setShowStart(false), 2200);
+        // Keep result popup (Lucky77 pattern) — timer / next spinStart clears it.
+        // The start band + voice wait until that popup is gone.
+        if (winPopupOpenRef.current) startPendingRef.current = true;
+        else showStartBand();
       }),
-      controller.on('spinStart', () => {
+      controller.on('spinStart', ({ intro }) => {
         setSpinning(true);
+        startPendingRef.current = false;
         setShowStart(false);
+        clearClose();
+        // Late joiners (no intro) go straight to the spinning wheel.
+        setClosePhase(intro ? 'stop' : null);
+        if (intro) {
+          closeTimers.push(
+            window.setTimeout(() => setClosePhase('ready'), SPIN_READY_AT_MS),
+            window.setTimeout(() => setClosePhase('go'), SPIN_INTRO_MS),
+            window.setTimeout(() => setClosePhase(null), SPIN_INTRO_MS + GO_CALLOUT_MS),
+          );
+        }
         setWinHighlight(null);
         setWinLogoIndex(null);
         setWinPopup(null);
-        spinIndexRef.current = 0;
-        setSpinIndex(0);
+        // With the intro the wheel only starts on "Go": no highlight before.
+        spinIndexRef.current = intro ? null : 0;
+        setSpinIndex(intro ? null : 0);
       }),
       controller.on('spinIndex', (idx) => {
         spinIndexRef.current = idx;
@@ -140,14 +197,13 @@ export function FootballHud({
         setSpinIndex(null);
         const team = teamById(payload.winnerId);
         const mult = team?.multiplier || 0;
+        winPopupOpenRef.current = true;
         setWinPopup({
           winnerId: payload.winnerId,
           winCoins: payload.winCoins,
           roundId: payload.roundId,
           multiplier: mult,
-          roundNo: String(
-            controller.currentRound?.round_number ?? '000',
-          ).padStart(3, '0'),
+          roundNo: resultRoundNo(controller.currentRound, payload.roundId),
         });
         setPopupSecs(5);
       }),
@@ -168,8 +224,35 @@ export function FootballHud({
         setRound(payload.round);
       }),
     ];
-    return () => offs.forEach((off) => off());
-  }, [controller]);
+    return () => {
+      clearClose();
+      window.clearTimeout(startTimerRef.current);
+      offs.forEach((off) => off());
+    };
+  }, [controller, showStartBand]);
+
+  /** Close the result popup; a start band held back for it plays now. */
+  const closeWinPopup = useCallback(() => {
+    setWinPopup(null);
+    winPopupOpenRef.current = false;
+    if (!startPendingRef.current) return;
+    startPendingRef.current = false;
+    if (controller?.currentRound?.status === 'betting' && !controller.isSpinning) showStartBand();
+  }, [controller, showStartBand]);
+
+  // Result sheet: top edge at the wheel's upper third (scale-aware: the
+  // frame may be CSS-scaled, offsets are in layout px).
+  useLayoutEffect(() => {
+    if (!winPopup) return;
+    const sheet = sheetRef.current;
+    const wheel = wheelStageRef.current;
+    const parent = sheet?.offsetParent as HTMLElement | null;
+    if (!sheet || !wheel || !parent) return;
+    const w = wheel.getBoundingClientRect();
+    const p = parent.getBoundingClientRect();
+    const k = parent.offsetHeight > 0 ? p.height / parent.offsetHeight : 1;
+    setSheetTop(Math.max(0, (w.top + w.height * 0.3 - p.top) / k));
+  }, [winPopup]);
 
   const betting = !!controller && round?.status === 'betting' && !spinning;
   const canRepeat =
@@ -186,18 +269,17 @@ export function FootballHud({
   useEffect(() => {
     if (!winPopup) return;
     setPopupSecs(5);
+    let left = 5;
     const tick = window.setInterval(() => {
-      setPopupSecs((s) => {
-        if (s <= 1) {
-          window.clearInterval(tick);
-          setWinPopup(null);
-          return 0;
-        }
-        return s - 1;
-      });
+      left -= 1;
+      setPopupSecs(Math.max(0, left));
+      if (left <= 0) {
+        window.clearInterval(tick);
+        closeWinPopup();
+      }
     }, 1000);
     return () => window.clearInterval(tick);
-  }, [winPopup]);
+  }, [winPopup, closeWinPopup]);
 
   useEffect(() => {
     if (!controller || !winPopup) return;
@@ -343,7 +425,7 @@ export function FootballHud({
           </div>
         </div>
 
-        <div className={styles.wheelStage}>
+        <div ref={wheelStageRef} className={styles.wheelStage}>
           {/* 1) Green ring frame */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -458,6 +540,42 @@ export function FootballHud({
             draggable={false}
           />
 
+          {showStart && (
+            <div className={styles.startBanner} aria-live="polite">
+              <span className={styles.startText}>
+                START
+                <br />
+                SELECTION
+              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/football/fire-ball.webp" alt="" className={styles.startBall} draggable={false} />
+            </div>
+          )}
+
+          {closePhase === 'ready' && (
+            <div key="ready" className={styles.callout} aria-live="polite">
+              <span className={styles.calloutText}>Ready</span>
+            </div>
+          )}
+          {closePhase === 'go' && (
+            <div key="go" className={`${styles.callout} ${styles.calloutGo}`} aria-live="polite">
+              <span className={styles.calloutBurst} aria-hidden />
+              <span className={styles.calloutText}>Go</span>
+            </div>
+          )}
+
+          {closePhase === 'stop' && (
+            <div className={styles.stopBanner} aria-live="polite">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/football/stop-goal.webp" alt="" className={styles.stopGoal} draggable={false} />
+              <span className={styles.stopText}>
+                STOP
+                <br />
+                SELECTION
+              </span>
+            </div>
+          )}
+
           {/* Phaser: win spark only */}
           <div ref={canvasHostRef} className={styles.canvasHost} />
         </div>
@@ -495,7 +613,7 @@ export function FootballHud({
                       alt={ring?.name || fallback?.name || ''}
                       draggable={false}
                     />
-                    {i === 0 && <span className={styles.historyNew}>NEW</span>}
+                    {i === 0 && <span className={styles.historyNew}>new</span>}
                   </div>
                 );
               })}
@@ -536,43 +654,24 @@ export function FootballHud({
         </div>
       </div>
 
-      {showStart && (
-        <div className={`${styles.phaseBanner} ${styles.phaseStart}`}>
-          START BETTING
-        </div>
-      )}
-
       {winPopup && (
         <div
-          className={styles.winPopupOverlay}
+          ref={sheetRef}
+          className={styles.frWrap}
+          style={{ top: sheetTop ?? '30%' }}
           role="dialog"
           aria-label="Round result"
         >
-          <div className={styles.winPopup}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/football/popup.webp"
-              alt=""
-              className={styles.winPopupBg}
-              draggable={false}
-            />
-
-            <div className={styles.winPopupTitle}>
-              NO. {winPopup.roundNo}
+          <div className={styles.frSheet}>
+            <div className={styles.frHead}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/assets/car/result-top.webp" alt="" draggable={false} />
+              <span>NO. {winPopup.roundNo}</span>
             </div>
+            <span className={styles.frSecs}>{popupSecs}s</span>
 
-            <button
-              type="button"
-              className={styles.winPopupClose}
-              aria-label="Close"
-              onClick={() => setWinPopup(null)}
-            >
-              ×
-            </button>
-
-            <div className={styles.winPopupTimer}>{popupSecs}s</div>
-
-            <div className={styles.winPopupBody}>
+            <div className={styles.frHero}>
+              <span className={styles.frRays} aria-hidden />
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={
@@ -580,63 +679,57 @@ export function FootballHud({
                   teamById(winPopup.winnerId)?.logo ||
                   ''
                 }
-                alt=""
-                className={styles.winPopupLogo}
+                alt={teamById(winPopup.winnerId)?.name || ''}
+                className={styles.frLogo}
                 draggable={false}
               />
-              <div className={styles.winPopupMult}>
-                X{winPopup.multiplier}
-              </div>
-              {playerProfile && (
-                <div className={styles.resultPlayer} title={playerProfile.name}>
-                  <GamePlayerAvatar src={playerProfile.avatar} draggable={false} />
-                  <span>{playerProfile.name}</span>
-                </div>
-              )}
-              <div className={styles.winPopupStatus}>
-                {winPopup.winCoins > 0
-                  ? `You won +${formatChip(winPopup.winCoins)}`
-                  : 'You have selected nothing this round'}
-              </div>
+            </div>
+            <div className={styles.frMult}>X{winPopup.multiplier}</div>
+            <div className={`${styles.frStatus} ${winPopup.winCoins > 0 ? styles.frStatusWin : ''}`}>
+              {winPopup.winCoins > 0
+                ? `You won +${formatChip(winPopup.winCoins)}`
+                : 'You have selected nothing this round'}
+            </div>
 
-              {winVictors.length > 0 && (
-                <div className={styles.winVictors}>
-                  <div className={styles.winVictorsTitle}>
-                    — The top victors of this round —
-                  </div>
-                  <div className={styles.winVictorsRow}>
-                    {winVictors.map((row) => {
-                      const ownProfile = row.playerId === controller?.userId ? playerProfile : null;
-                      const { name, avatar } = gamePlayerProfile(
-                        row.username,
-                        row.avatarUrl ?? ownProfile?.avatar,
-                        row.playerId,
-                        ownProfile?.name,
-                      );
-                      const rankStyle = row.rank === 1
-                        ? styles.winVictorGold
-                        : row.rank === 2
-                          ? styles.winVictorSilver
-                          : styles.winVictorBronze;
-                      const payout = row.win === undefined ? row.amount : row.win;
-                      return (
-                        <div key={row.playerId} className={styles.winVictor}>
-                          <div className={`${styles.winVictorAvatar} ${rankStyle}`}>
-                            <GamePlayerAvatar src={avatar} draggable={false} />
-                            <span className={styles.winVictorCrown}>{row.rank}</span>
-                          </div>
-                          <div className={styles.winVictorName} title={name}>{name}</div>
-                          {payout !== null && (
-                            <div className={styles.winVictorAmt}>
-                              <span className={styles.winVictorCoin}>G</span>
-                              {formatChip(payout)}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+            <div className={styles.frTop}>
+              <div className={styles.frTopTitle}>
+                <span />
+                The top victors of this round
+                <span />
+              </div>
+              {winVictors.length > 0 ? (
+                <div className={styles.frTopRow}>
+                  {winVictors.map((row) => {
+                    const ownProfile = row.playerId === controller?.userId ? playerProfile : null;
+                    const { name, avatar } = gamePlayerProfile(
+                      row.username,
+                      row.avatarUrl ?? ownProfile?.avatar,
+                      row.playerId,
+                      ownProfile?.name,
+                    );
+                    const payout = row.win === undefined ? row.amount : row.win;
+                    return (
+                      <div key={row.playerId} className={styles.frTopItem}>
+                        <span className={styles.frAvatar}>
+                          <GamePlayerAvatar src={avatar} draggable={false} />
+                          <i className={`${styles.frRank} ${styles[`frRank${row.rank}`] ?? ''}`}>
+                            {row.rank}
+                          </i>
+                        </span>
+                        <span className={styles.frName} title={name}>{name}</span>
+                        {payout !== null && (
+                          <span className={styles.frAmount}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src="/greedy-lion/g-coin.webp?v=2" alt="" draggable={false} />
+                            {formatChip(payout)}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
+              ) : (
+                <div className={styles.frNone}>No winner this round</div>
               )}
             </div>
           </div>

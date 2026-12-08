@@ -34,6 +34,20 @@ import {
   pickWinSegmentIndex,
 } from './config';
 
+/**
+ * Background loop: background-sound.wav with its tail crossfaded into its
+ * head (0.3 s), so the seam can't be heard. The file holds 3 copies; only the
+ * middle one loops, away from MP3 encoder edge artefacts.
+ */
+const BG_MUSIC_URL = '/sounds/football/bg-loop.mp3';
+const BG_MUSIC_LOOP_SECS = 124803 / 44100;
+const BG_MUSIC_VOLUME = 0.7;
+/** ready-go.mp3: "stop selection" 0–0.85 s, "ready" 1.1 s, "go" 2.3 s. */
+export const SPIN_INTRO_MS = 2300;
+export const SPIN_READY_AT_MS = 1100;
+/** Wheel run after "Go"; intro + run = 9 s, inside the 12 s spin phase. */
+const SPIN_RUN_MS = 6700;
+
 export type GameRound = {
   id: string;
   status: string | null;
@@ -71,7 +85,8 @@ export type ControllerEvents = {
   selectedChip: number;
   ping: number;
   startBetting: void;
-  spinStart: { winnerId: string; roundId: string };
+  /** intro: the STOP → Ready → Go sequence plays first (wheel waits for Go). */
+  spinStart: { winnerId: string; roundId: string; intro: boolean };
   spinIndex: number;
   spinComplete: {
     roundId: string;
@@ -116,6 +131,9 @@ export class FootballController {
   pingMs = 12;
   socketConnected = false;
   isSpinning = false;
+  private lastCountdownSec = 0;
+  /** Round the last-3-seconds cue already played for. */
+  private selectionCueRound: string | null = null;
   /** Previous round bets for REPEAT. */
   lastPlacedBets: Record<string, number> = {};
 
@@ -125,11 +143,39 @@ export class FootballController {
   /** Prevents duplicate win popup / balance credit for the same round. */
   private spinCompleteForRound: string | null = null;
   private spinHandle: SmoothBoardSpinHandle | null = null;
+  private spinIntroTimer: ReturnType<typeof setTimeout> | null = null;
   private pageJustLoaded = true;
   private tickAudio: HTMLAudioElement | null = null;
   private chipSelectAudio: HTMLAudioElement | null = null;
   private spinTickAudio: HTMLAudioElement | null = null;
   private audioUnlocked = false;
+  /** Background loop (Web Audio: gapless, unlike <audio loop>). */
+  private musicCtx: AudioContext | null = null;
+  private musicGain: GainNode | null = null;
+  private musicSrc: AudioBufferSourceNode | null = null;
+  private musicBuf: Promise<{ buffer: AudioBuffer; start: number } | null> | null = null;
+  private musicWanted = false;
+  /**
+   * Any touch tries to start the music. Touch pointerdown is not a user
+   * activation (pointerup / touchend / click are), so listen to all of them
+   * until the AudioContext really runs.
+   */
+  private onFirstPointer = () => {
+    this.unlockAudio();
+    if (this.musicCtx?.state === 'running' && this.musicSrc) this.removeUnlockListeners();
+  };
+  private static readonly UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'click'] as const;
+  private removeUnlockListeners() {
+    if (typeof window === 'undefined') return;
+    for (const ev of FootballController.UNLOCK_EVENTS) {
+      window.removeEventListener(ev, this.onFirstPointer, true);
+    }
+  }
+  private onVisibility = () => {
+    if (!this.musicCtx) return;
+    if (document.hidden) void this.musicCtx.suspend().catch(() => {});
+    else if (this.musicWanted) void this.musicCtx.resume().catch(() => {});
+  };
   private endsAtMs: number | null = null;
   private skewMs = 0;
   private lastSeq = 0;
@@ -213,7 +259,7 @@ export class FootballController {
     if (session.gameId) {
       this.gameId = session.gameId;
       // Past winners from /boot: the result strip is full on open.
-      if (session.recentResults.length) this.history = session.recentResults.slice(-10);
+      if (session.recentResults.length) this.history = session.recentResults.slice(-14);
       if (session.round?.id) {
         round = session.round as unknown as GameRound;
         this.currentRound = round;
@@ -274,6 +320,11 @@ export class FootballController {
     this.connectSocket();
     this.startRoundFallback();
     this.startCountdownLoop();
+    // Background music starts on the first touch anywhere (autoplay rules).
+    for (const ev of FootballController.UNLOCK_EVENTS) {
+      window.addEventListener(ev, this.onFirstPointer, true);
+    }
+    document.addEventListener('visibilitychange', this.onVisibility);
     this.startBetsPoll();
     if (this.currentRound?.id) void this.hydrateRoundBets(this.currentRound.id);
     this.pingTimer = setInterval(() => {
@@ -302,8 +353,16 @@ export class FootballController {
 
   destroy() {
     this.destroyed = true;
+    this.stopMusic();
+    void this.musicCtx?.close().catch(() => {});
+    this.musicCtx = null;
+    if (typeof window !== 'undefined') {
+      this.removeUnlockListeners();
+      document.removeEventListener('visibilitychange', this.onVisibility);
+    }
     this.spinHandle?.cancel();
     this.spinHandle = null;
+    this.clearSpinIntro();
     if (this.countdownTimer) clearInterval(this.countdownTimer);
     if (this.pingTimer) clearInterval(this.pingTimer);
     if (this.roundPollTimer) clearInterval(this.roundPollTimer);
@@ -379,6 +438,71 @@ export class FootballController {
   setMuted(muted: boolean) {
     this.isMuted = muted;
     this.emit('muted', muted);
+    if (muted) this.stopMusic();
+    else if (this.audioUnlocked) this.startMusic();
+  }
+
+  private loadMusic(ctx: AudioContext) {
+    if (!this.musicBuf) {
+      this.musicBuf = fetch(BG_MUSIC_URL)
+        .then((r) => r.arrayBuffer())
+        .then((ab) => ctx.decodeAudioData(ab))
+        .then((buffer) => {
+          // Skip the MP3 encoder-delay silence so the loop has no gap.
+          const ch = buffer.getChannelData(0);
+          const max = Math.min(ch.length, Math.floor(buffer.sampleRate * 0.1));
+          let i = 0;
+          while (i < max && Math.abs(ch[i]) < 1e-4) i++;
+          return { buffer, start: i < max ? i / buffer.sampleRate : 0 };
+        })
+        .catch(() => {
+          this.musicBuf = null;
+          return null;
+        });
+    }
+    return this.musicBuf;
+  }
+
+  /** Start the background loop (needs a user gesture first on mobile). */
+  private startMusic() {
+    if (this.isMuted || this.destroyed || typeof window === 'undefined') return;
+    if (!this.musicCtx) {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      this.musicCtx = new Ctx();
+      this.musicGain = this.musicCtx.createGain();
+      this.musicGain.gain.value = BG_MUSIC_VOLUME;
+      this.musicGain.connect(this.musicCtx.destination);
+    }
+    const ctx = this.musicCtx;
+    this.musicWanted = true;
+    // Resume on every gesture: a source may exist on a still-suspended context.
+    if (ctx.state !== 'running') void ctx.resume().catch(() => {});
+    if (this.musicSrc) return;
+    void this.loadMusic(ctx).then((res) => {
+      if (!res || !this.musicWanted || this.musicSrc || this.destroyed || !this.musicGain) return;
+      const src = ctx.createBufferSource();
+      src.buffer = res.buffer;
+      src.loop = true;
+      src.loopStart = res.start + BG_MUSIC_LOOP_SECS;
+      src.loopEnd = Math.min(res.buffer.duration, res.start + 2 * BG_MUSIC_LOOP_SECS);
+      src.connect(this.musicGain);
+      src.start(0, res.start);
+      this.musicSrc = src;
+    });
+  }
+
+  private stopMusic() {
+    this.musicWanted = false;
+    try {
+      this.musicSrc?.stop();
+    } catch {
+      /* already stopped */
+    }
+    this.musicSrc?.disconnect();
+    this.musicSrc = null;
   }
 
   toggleMute() {
@@ -400,6 +524,7 @@ export class FootballController {
   /** Call from first user tap — required for iOS/Android WebView audio. */
   unlockAudio() {
     if (typeof Audio === 'undefined') return;
+    this.startMusic();
     try {
       if (!this.chipSelectAudio) {
         this.chipSelectAudio = new Audio(
@@ -499,7 +624,9 @@ export class FootballController {
         return;
       }
       const audio = new Audio(src);
-      audio.volume = 0.55;
+      // Round voices (start / stop-ready-go / last-3s cue) play loud, as in Bounty Racing.
+      audio.volume =
+        src.startsWith('/sounds/car/') || src.startsWith('/sounds/football/') ? 0.9 : 0.55;
       void audio.play().catch(() => {});
     } catch {
       /* ignore */
@@ -659,6 +786,19 @@ export class FootballController {
       }
       const nowAligned = Date.now() - this.skewMs;
       const sec = Math.max(0, Math.ceil((this.endsAtMs - nowAligned) / 1000));
+      // Last 3 seconds of betting: the "selection" cue (2.8 s, ends at the close).
+      const roundId = this.currentRound?.id ?? null;
+      if (
+        sec === 3 &&
+        this.lastCountdownSec > 3 &&
+        roundId &&
+        this.selectionCueRound !== roundId &&
+        this.currentRound?.status === 'betting'
+      ) {
+        this.selectionCueRound = roundId;
+        this.playSound('/sounds/football/selection-3s.mp3');
+      }
+      this.lastCountdownSec = sec;
       this.emit('countdown', sec);
     }, 200);
   }
@@ -934,6 +1074,7 @@ export class FootballController {
 
     this.spinHandle?.cancel();
     this.spinHandle = null;
+    this.clearSpinIntro();
     this.isSpinning = false;
     this.spinningForRound = null;
 
@@ -948,7 +1089,7 @@ export class FootballController {
     }
 
     if (this.lastWinner) {
-      this.history = [...this.history.slice(-9), this.lastWinner];
+      this.history = [...this.history.slice(-13), this.lastWinner];
       this.emit('history', [...this.history]);
     }
 
@@ -964,8 +1105,8 @@ export class FootballController {
     this.emit('bettingCleared', undefined as void);
 
     window.setTimeout(() => {
+      // The HUD plays the start voice with its band (after any result popup).
       this.emit('startBetting', undefined as void);
-      this.playSound('start_betting.mp3');
     }, 400);
   }
 
@@ -1080,27 +1221,57 @@ export class FootballController {
     });
   }
 
+  private clearSpinIntro() {
+    if (this.spinIntroTimer) clearTimeout(this.spinIntroTimer);
+    this.spinIntroTimer = null;
+  }
+
   private triggerSpin(winnerId: string, roundId: string) {
     if (this.spinningForRound === roundId) return;
     this.spinningForRound = roundId;
     this.spinHandle?.cancel();
+    this.clearSpinIntro();
 
     const winIdx = pickWinSegmentIndex(winnerId);
     this.isSpinning = true;
-    this.emit('spinStart', { winnerId, roundId });
-    this.playSound('/fruit-party/sounds/spin_start.mp3');
 
-    this.spinHandle = startSmoothBoardSpin({
-      optionCount: 16,
-      winIndex: winIdx,
-      durationMs: 9000,
-      loops: 4,
-      onIndex: (idx) => this.emit('spinIndex', idx),
-      onTick: () => this.playSound('spin_tick.mp3'),
-      onComplete: () => {
-        this.spinHandle = null;
-        this.finishSpinResult(winnerId, roundId);
-      },
-    });
+    // Time left in the server's spin phase: the intro only runs if the whole
+    // sequence (intro + wheel) still fits, e.g. not when the page opened late.
+    const endsRaw =
+      this.currentRound?.id === roundId ? this.currentRound.spinning_ends_at : null;
+    const endsMs = endsRaw ? new Date(endsRaw).getTime() : NaN;
+    const leftMs = Number.isFinite(endsMs)
+      ? endsMs - (Date.now() - this.skewMs)
+      : Number.POSITIVE_INFINITY;
+    const intro = leftMs >= SPIN_INTRO_MS + SPIN_RUN_MS - 500;
+
+    this.emit('spinStart', { winnerId, roundId, intro });
+
+    const run = (durationMs: number) => {
+      this.spinHandle = startSmoothBoardSpin({
+        optionCount: 16,
+        winIndex: winIdx,
+        durationMs,
+        loops: 4,
+        onIndex: (idx) => this.emit('spinIndex', idx),
+        onTick: () => this.playSound('spin_tick.mp3'),
+        onComplete: () => {
+          this.spinHandle = null;
+          this.finishSpinResult(winnerId, roundId);
+        },
+      });
+    };
+
+    if (intro) {
+      // "Stop selection … ready … go": the wheel starts on "go".
+      this.playSound('/sounds/football/ready-go.mp3');
+      this.spinIntroTimer = setTimeout(() => {
+        this.spinIntroTimer = null;
+        if (this.destroyed || this.spinningForRound !== roundId) return;
+        run(SPIN_RUN_MS);
+      }, SPIN_INTRO_MS);
+    } else {
+      run(Math.max(3000, Math.min(SPIN_RUN_MS, leftMs - 800)));
+    }
   }
 }

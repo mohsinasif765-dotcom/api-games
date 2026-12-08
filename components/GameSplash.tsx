@@ -15,6 +15,11 @@ type Props = {
    * turns false the splash fades out (~0.4 s) and then removes itself.
    */
   visible?: boolean;
+  /**
+   * Full-screen art (object-fit: cover) with the loader laid over its lower
+   * part, for portrait splash art made for phones. Default: whole art + blur.
+   */
+  cover?: boolean;
 };
 
 const FADE_MS = 420;
@@ -38,6 +43,7 @@ export function GameSplash({
   progress,
   placeholder,
   visible = true,
+  cover = false,
 }: Props) {
   const [mounted, setMounted] = useState(visible);
   const [shown, setShown] = useState(0);
@@ -72,7 +78,7 @@ export function GameSplash({
 
   return (
     <div
-      className={`${styles.splash} ${visible ? '' : styles.leaving}`}
+      className={`${styles.splash} ${cover ? styles.cover : ''} ${visible ? '' : styles.leaving}`}
       style={
         {
           backgroundColor: background,

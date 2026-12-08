@@ -106,6 +106,7 @@ export default function FootballPhaserPage() {
         src="/footbal2/seven.webp"
         background="#062214"
         progress={loadProgress}
+        cover
       />
       <div ref={viewportRef} className="game-viewport-content">
         <div
