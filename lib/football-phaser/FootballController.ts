@@ -8,6 +8,7 @@ import {
 } from '@/lib/bootstrapPlayerSession';
 import {
   fetchGameRound,
+  fetchRecentResults,
   fetchRoundRank,
   type RoundRankRow,
   fetchTodayStats,
@@ -98,6 +99,8 @@ export type ControllerEvents = {
   bettingCleared: void;
   loadProgress: number;
   betPlaced: { optionId: string; amount: number };
+  /** REPEAT button state may have changed (read canRepeat()). */
+  repeatState: void;
 };
 
 function phaseKey(snap: GameLiveSnapshot) {
@@ -134,11 +137,18 @@ export class FootballController {
   private lastCountdownSec = 0;
   /** Round the last-3-seconds cue already played for. */
   private selectionCueRound: string | null = null;
-  /** Previous round bets for REPEAT. */
+  /** Previous round bets for REPEAT (kept across reloads). */
   lastPlacedBets: Record<string, number> = {};
+  /** Round REPEAT was already used in (one tap per round). */
+  repeatedRound: string | null = null;
+  private repeating = false;
 
   private destroyed = false;
   private lastWinner: string | null = null;
+  /** Round lastWinner belongs to, and the last round added to the strip. */
+  private lastWinnerRound: string | null = null;
+  private historyRound: string | null = null;
+  private historySyncTimer: ReturnType<typeof setTimeout> | null = null;
   private spinningForRound: string | null = null;
   /** Prevents duplicate win popup / balance credit for the same round. */
   private spinCompleteForRound: string | null = null;
@@ -172,6 +182,7 @@ export class FootballController {
     }
   }
   private onVisibility = () => {
+    if (!document.hidden) this.scheduleHistorySync(300);
     if (!this.musicCtx) return;
     if (document.hidden) void this.musicCtx.suspend().catch(() => {});
     else if (this.musicWanted) void this.musicCtx.resume().catch(() => {});
@@ -254,6 +265,7 @@ export class FootballController {
       }
     }
 
+    this.loadRememberedBets();
     let round: GameRound | null = null;
 
     if (session.gameId) {
@@ -363,6 +375,7 @@ export class FootballController {
     this.spinHandle?.cancel();
     this.spinHandle = null;
     this.clearSpinIntro();
+    if (this.historySyncTimer) clearTimeout(this.historySyncTimer);
     if (this.countdownTimer) clearInterval(this.countdownTimer);
     if (this.pingTimer) clearInterval(this.pingTimer);
     if (this.roundPollTimer) clearInterval(this.roundPollTimer);
@@ -655,18 +668,19 @@ export class FootballController {
     void this.placeBetAmount(optionId, this.selectedChip);
   }
 
-  /** Restore previous round bets during BETTING_OPEN. */
+  /** Place last round's bets again, once per betting round. */
   async repeatBets(): Promise<void> {
     this.unlockAudio();
     if (!this.userId) {
       this.toast('Open game from the app to bet');
       return;
     }
-    if (!this.currentRound || this.currentRound.status !== 'betting') {
+    const round = this.currentRound;
+    if (!round || round.status !== 'betting' || this.isSpinning) {
       this.toast('Wait for next betting round');
       return;
     }
-    if (this.isSpinning) return;
+    if (this.repeating || this.repeatedRound === round.id) return;
     const entries = Object.entries(this.lastPlacedBets).filter(([, a]) => a > 0);
     if (entries.length === 0) {
       this.toast('No previous bets to repeat');
@@ -677,10 +691,93 @@ export class FootballController {
       this.toast('Not enough coins to repeat');
       return;
     }
-    for (const [optionId, amount] of entries) {
-      const ok = await this.placeBetAmount(optionId, amount);
-      if (!ok) break;
+    this.repeating = true;
+    this.repeatedRound = round.id;
+    this.emit('repeatState', undefined as void);
+    try {
+      // All at once: one by one could run past the betting close.
+      const oks = await Promise.all(
+        entries.map(([optionId, amount]) => this.placeBetAmount(optionId, amount)),
+      );
+      // Nothing went through → let the player try again this round.
+      if (!oks.some(Boolean) && this.currentRound?.id === round.id) this.repeatedRound = null;
+    } finally {
+      this.repeating = false;
+      this.emit('repeatState', undefined as void);
     }
+  }
+
+  /** True when the REPEAT button should be live. */
+  canRepeat(): boolean {
+    const r = this.currentRound;
+    return (
+      !!r &&
+      r.status === 'betting' &&
+      !this.isSpinning &&
+      !this.repeating &&
+      this.repeatedRound !== r.id &&
+      Object.values(this.lastPlacedBets).some((a) => a > 0)
+    );
+  }
+
+  private repeatKey(): string | null {
+    return this.userId ? `fb_repeat_${GAME_SLUG}_${this.userId}` : null;
+  }
+
+  /** Save this round's bets for REPEAT (only rounds the player bet in). */
+  private rememberBets() {
+    const bets = Object.fromEntries(
+      Object.entries(this.currentBets).filter(([, a]) => a > 0),
+    );
+    if (Object.keys(bets).length === 0) return;
+    this.lastPlacedBets = bets;
+    const key = this.repeatKey();
+    if (key) {
+      try {
+        localStorage.setItem(key, JSON.stringify(bets));
+      } catch {
+        /* storage full / blocked */
+      }
+    }
+  }
+
+  private loadRememberedBets() {
+    const key = this.repeatKey();
+    if (!key) return;
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+      if (!parsed || typeof parsed !== 'object') return;
+      const bets: Record<string, number> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        const n = Number(v);
+        if (Number.isFinite(n) && n > 0) bets[k] = n;
+      }
+      this.lastPlacedBets = bets;
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** Refill the result strip from the server (rounds missed while away). */
+  private scheduleHistorySync(delayMs: number) {
+    if (!usingApiKeyAuth() || this.destroyed) return;
+    if (this.historySyncTimer) clearTimeout(this.historySyncTimer);
+    this.historySyncTimer = setTimeout(() => {
+      this.historySyncTimer = null;
+      void this.syncHistory();
+    }, delayMs);
+  }
+
+  private async syncHistory() {
+    const res = await fetchRecentResults(GAME_SLUG);
+    if (this.destroyed || !res.ok || !res.data.results?.length) return;
+    // Mid-spin the strip must not reveal the winner early.
+    if (this.isSpinning || this.currentRound?.status !== 'betting') return;
+    const next = res.data.results.slice(0, 14).reverse();
+    if (next.join('|') === this.history.join('|')) return;
+    this.history = next;
+    this.emit('history', [...this.history]);
   }
 
   async placeBetAmount(optionId: string, amount: number): Promise<boolean> {
@@ -1088,17 +1185,19 @@ export class FootballController {
       this.finishSpinResult(interruptedWinner, interruptedRound);
     }
 
-    if (this.lastWinner) {
+    // Add the round just shown once (a skipped spin must not repeat the old
+    // winner), then take the server's list as the truth.
+    if (this.lastWinner && this.lastWinnerRound && this.lastWinnerRound !== this.historyRound) {
+      this.historyRound = this.lastWinnerRound;
       this.history = [...this.history.slice(-13), this.lastWinner];
       this.emit('history', [...this.history]);
     }
+    this.scheduleHistorySync(2500);
 
     void this.refreshProfit();
     void this.refreshBalance();
 
-    if (Object.keys(this.currentBets).length > 0) {
-      this.lastPlacedBets = { ...this.currentBets };
-    }
+    this.rememberBets();
     this.currentBets = {};
     this.allBets = {};
     this.emitBets();
@@ -1119,9 +1218,7 @@ export class FootballController {
       return;
     }
     if (round.winner_result && round.id) {
-      if (Object.keys(this.currentBets).length > 0) {
-        this.lastPlacedBets = { ...this.currentBets };
-      }
+      this.rememberBets();
       this.triggerSpin(round.winner_result, round.id);
     }
   }
@@ -1132,6 +1229,7 @@ export class FootballController {
     if (this.spinCompleteForRound === roundId) return;
     this.spinCompleteForRound = roundId;
     this.lastWinner = winnerId;
+    this.lastWinnerRound = roundId;
     this.isSpinning = false;
     this.spinHandle = null;
     this.playSound('win.mp3');

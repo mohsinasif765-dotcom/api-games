@@ -77,6 +77,7 @@ export function FootballHud({
   const [selectedChip, setSelectedChip] = useState(200);
   const [muted, setMuted] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
+  const [repeatTick, setRepeatTick] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [showStart, setShowStart] = useState(false);
   /** Betting closed: STOP SELECTION band → "Ready" → "Go" (wheel starts on Go). */
@@ -143,6 +144,7 @@ export function FootballHud({
       controller.on('selectedChip', setSelectedChip),
       controller.on('muted', setMuted),
       controller.on('history', setHistory),
+      controller.on('repeatState', () => setRepeatTick((n) => n + 1)),
       controller.on('ping', setPing),
       controller.on('toast', (msg) => {
         setToast(msg);
@@ -255,10 +257,8 @@ export function FootballHud({
   }, [winPopup]);
 
   const betting = !!controller && round?.status === 'betting' && !spinning;
-  const canRepeat =
-    betting &&
-    !!controller &&
-    Object.values(controller.lastPlacedBets).some((a) => a > 0);
+  // repeatTick re-renders when the controller's REPEAT state changes.
+  const canRepeat = betting && repeatTick >= 0 && !!controller?.canRepeat();
   const timerLabel =
     betting && countdown > 0
       ? String(countdown).padStart(2, '0')

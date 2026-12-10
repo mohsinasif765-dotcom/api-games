@@ -196,6 +196,14 @@ export async function fetchGameRound(slug: string, timeoutMs?: number) {
   }>(`/games/${encodeURIComponent(slug)}/round`, { timeoutMs });
 }
 
+/** Tenant's last finished round winners, newest first (result strip). */
+export async function fetchRecentResults(slug: string) {
+  return gameApiFetch<{ results: string[] }>(
+    `/games/${encodeURIComponent(slug)}/results`,
+    { timeoutMs: 6000 },
+  );
+}
+
 export async function placeGameBet(params: {
   slug: string;
   option: string;

@@ -13,6 +13,7 @@ import {
   fetchGameConfig,
   fetchGameRound,
   fetchMe,
+  fetchRecentResults,
   fetchRoundRank,
   getApiKeyFromUrl,
   getStoredApiKey,
@@ -108,7 +109,12 @@ export default function GamePage() {
   if (inFlightStakeRef.current === 0) shownBalanceRef.current = balance;
   const [currentBets, setCurrentBets] = useState<Record<string, number>>({});
   const [isSpinning, setIsSpinning] = useState(false);
+  /** Newest first. */
   const [history, setHistory] = useState<string[]>([]);
+  /** Last round the player bet in, for REPEAT (kept across reloads). */
+  const [lastBets, setLastBets] = useState<Record<string, number>>({});
+  const [repeatedRound, setRepeatedRound] = useState<string | null>(null);
+  const repeatingRef = useRef(false);
   const [winningBrand, setWinningBrand] = useState<CarBrand | null>(null);
   const [currentRound, setCurrentRound] = useState<any>(null);
   const [userId, setUserId] = useState<string | null>(null);
@@ -254,6 +260,54 @@ export default function GamePage() {
     [toStage],
   );
 
+  /** Result strip from the server: rounds missed while away / joined late. */
+  const historySyncTimerRef = useRef<number | null>(null);
+  const scheduleHistorySync = useCallback((delayMs: number) => {
+    if (!getStoredApiKey()) return;
+    if (historySyncTimerRef.current != null) window.clearTimeout(historySyncTimerRef.current);
+    historySyncTimerRef.current = window.setTimeout(async () => {
+      historySyncTimerRef.current = null;
+      const res = await fetchRecentResults('car_roulette');
+      if (!res.ok || !res.data.results?.length) return;
+      // Never reveal a winner before its race is shown.
+      if (
+        currentRoundRef.current?.status !== 'betting' ||
+        phaseLockRef.current ||
+        spinIntervalRef.current != null
+      ) {
+        return;
+      }
+      const next = res.data.results.slice(0, 10);
+      setHistory((prev) => (prev.join('|') === next.join('|') ? prev : next));
+    }, delayMs);
+  }, []);
+  useEffect(() => {
+    const onShow = () => {
+      if (!document.hidden) scheduleHistorySync(300);
+    };
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      document.removeEventListener('visibilitychange', onShow);
+      if (historySyncTimerRef.current != null) window.clearTimeout(historySyncTimerRef.current);
+    };
+  }, [scheduleHistorySync]);
+
+  const loadRememberedBets = useCallback((uid: string) => {
+    try {
+      const raw = localStorage.getItem(`br_repeat_${uid}`);
+      const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+      if (!parsed || typeof parsed !== 'object') return;
+      const bets: Record<string, number> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        const n = Number(v);
+        if (Number.isFinite(n) && n > 0 && CAR_BRANDS.some((b) => b.id === k)) bets[k] = n;
+      }
+      setLastBets(bets);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   /**
    * Empty the board for a new round, once per round: the poll, the socket and
    * the post-spin hand-over can all announce it, and a second wipe would hide
@@ -264,6 +318,20 @@ export default function GamePage() {
     (roundId: string) => {
       if (clearedRoundRef.current === roundId) return;
       clearedRoundRef.current = roundId;
+      const played = Object.fromEntries(
+        Object.entries(currentBetsRef.current).filter(([, a]) => a > 0),
+      );
+      if (Object.keys(played).length > 0) {
+        setLastBets(played);
+        const uid = userIdRef.current;
+        if (uid) {
+          try {
+            localStorage.setItem(`br_repeat_${uid}`, JSON.stringify(played));
+          } catch {
+            /* storage blocked */
+          }
+        }
+      }
       setCurrentBets({});
       setAllBets({});
       setChipOnBox({});
@@ -271,8 +339,10 @@ export default function GamePage() {
       setFlyingCoins([]);
       landedIdsRef.current.clear();
       void refreshBalance();
+      // The finished round is committed before the next one opens.
+      scheduleHistorySync(2500);
     },
-    [refreshBalance],
+    [refreshBalance, scheduleHistorySync],
   );
 
   const launchChipRef = useRef(launchChip);
@@ -1040,6 +1110,7 @@ export default function GamePage() {
           if (boot?.playerId) {
             currentUserId = boot.playerId;
             setUserId(boot.playerId);
+            loadRememberedBets(boot.playerId);
             setBalance(boot.balance);
             setAuthStatus('Authorized!');
             if (boot.gameId) {
@@ -1070,6 +1141,7 @@ export default function GamePage() {
           } else {
             currentUserId = currentUser.id;
             setUserId(currentUser.id);
+            loadRememberedBets(currentUser.id);
             setAuthStatus('User Verified!');
             const { data: userData } = await (await getSupabase())
               .from('users')
@@ -1088,6 +1160,7 @@ export default function GamePage() {
           if (user) {
             currentUserId = user.id;
             setUserId(user.id);
+            loadRememberedBets(user.id);
             const { data: userData } = await (await getSupabase())
               .from('users')
               .select('coins')
@@ -1138,25 +1211,21 @@ export default function GamePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-once boot
   }, []);
 
-  const placeBet = useCallback(async (brandId: string) => {
-    if (isSpinning || !currentRound || currentRound.status !== 'betting') return;
+  /** Betting is open on the server round and on the local clock. */
+  const bettingOpenNow = useCallback(() => {
+    if (isSpinning || !currentRound || currentRound.status !== 'betting') return false;
     // Local timer ended — stop bets immediately (don't wait for server status lag).
     const endMs = clock.endsAtMsRef.current;
     if (endMs != null && Number.isFinite(endMs)) {
       const nowAligned = Date.now() - clock.skewMsRef.current;
-      if (nowAligned >= endMs) return;
+      if (nowAligned >= endMs) return false;
     }
-    const now = Date.now();
-    if (now - lastBetTapRef.current < BET_TAP_DEBOUNCE_MS) return;
-    lastBetTapRef.current = now;
+    return true;
+  }, [isSpinning, currentRound, clock]);
 
-    if (balance < selectedChip) {
-      console.log('[GamePage] Insufficient balance. Redirecting to wallet...');
-      void import('@/lib/flutter-bridge').then(({ openWallet }) => openWallet());
-      return;
-    }
-
-    const stake = selectedChip;
+  /** One bet of `stake` on a brand (chip flight + server call). True if placed. */
+  const placeStake = useCallback(async (brandId: string, stake: number): Promise<boolean> => {
+    if (!currentRound) return false;
     const before = shownBalanceRef.current;
     inFlightStakeRef.current += stake;
     const nextShown = Math.max(0, shownBalanceRef.current - stake);
@@ -1227,14 +1296,17 @@ export default function GamePage() {
             if (me.data.player.coins > before - stake) {
               undoStake();
               if (!quiet) showToast(betRes.error);
+              return false;
             }
-            return;
+            // Debited after all: the bet went through.
+            return true;
           }
         }
         shownBalanceRef.current += stake;
         setBalance(shownBalanceRef.current);
         undoStake();
         if (!quiet) showToast(betRes.error);
+        return false;
       } else {
         releaseStake();
         showAfterServer(betRes.data.balance);
@@ -1246,25 +1318,72 @@ export default function GamePage() {
           }
         }
       }
-      return;
+      return true;
     }
 
     const { error } = await (await getSupabase()).rpc('place_game_bet', {
       p_round_id: currentRound.id,
       p_option: brandId,
-      p_amount: selectedChip
+      p_amount: stake
     });
 
     if (error) {
-      setBalance(prev => prev + selectedChip);
+      setBalance(prev => prev + stake);
       setCurrentBets(prev => ({
         ...prev,
-        [brandId]: (prev[brandId] || 0) - selectedChip
+        [brandId]: (prev[brandId] || 0) - stake
       }));
       undoChip();
       showToast(parseBetRpcError(error));
+      return false;
     }
-  }, [isSpinning, currentRound, balance, selectedChip, currentBets, showToast, clock, launchChip, playBetSound]);
+    return true;
+  }, [currentRound, currentBets, showToast, clock, launchChip, playBetSound]);
+
+  const placeBet = useCallback(async (brandId: string) => {
+    if (!bettingOpenNow()) return;
+    const now = Date.now();
+    if (now - lastBetTapRef.current < BET_TAP_DEBOUNCE_MS) return;
+    lastBetTapRef.current = now;
+
+    if (balance < selectedChip) {
+      console.log('[GamePage] Insufficient balance. Redirecting to wallet...');
+      void import('@/lib/flutter-bridge').then(({ openWallet }) => openWallet());
+      return;
+    }
+    await placeStake(brandId, selectedChip);
+  }, [bettingOpenNow, balance, selectedChip, placeStake]);
+
+  /** REPEAT: last round's bets again, once per betting round. */
+  const repeatBets = useCallback(async () => {
+    const roundId = currentRound?.id ? String(currentRound.id) : null;
+    if (!roundId || !bettingOpenNow()) {
+      showToast('Wait for next betting round');
+      return;
+    }
+    if (repeatingRef.current || repeatedRound === roundId) return;
+    const entries = Object.entries(lastBets).filter(([, a]) => a > 0);
+    if (entries.length === 0) {
+      showToast('No previous bets to repeat');
+      return;
+    }
+    const need = entries.reduce((sum, [, a]) => sum + a, 0);
+    if (balance < need) {
+      showToast('Not enough coins to repeat');
+      return;
+    }
+    repeatingRef.current = true;
+    setRepeatedRound(roundId);
+    try {
+      // All at once: one by one could run past the betting close.
+      const oks = await Promise.all(entries.map(([brandId, amount]) => placeStake(brandId, amount)));
+      if (!oks.some(Boolean) && String(currentRoundRef.current?.id) === roundId) {
+        setRepeatedRound(null);
+      }
+    } finally {
+      repeatingRef.current = false;
+    }
+  }, [currentRound, bettingOpenNow, repeatedRound, lastBets, balance, showToast, placeStake]);
 
   // Sounds follow the number on screen, not the late server tick.
   const onShownSecsRef = useRef<
@@ -1460,6 +1579,14 @@ export default function GamePage() {
     return () => window.clearInterval(id);
   }, [endsAtMsRef, clockSkewRef]);
 
+  const canRepeat =
+    !!userId &&
+    !roundBusy &&
+    !isSpinning &&
+    currentRound?.status === 'betting' &&
+    countdownSecs > 0 &&
+    repeatedRound !== String(currentRound?.id) &&
+    Object.values(lastBets).some((a) => a > 0);
   const timerLabel = roundBusy
     ? '00'
     : String(Math.max(0, countdownSecs)).padStart(2, '0');
@@ -1691,9 +1818,24 @@ export default function GamePage() {
               </div>
 
               <div className={styles.historyBlock}>
+                <button
+                  type="button"
+                  className={styles.repeatBtn}
+                  disabled={!canRepeat}
+                  aria-label="Repeat bets"
+                  onClick={() => void repeatBets()}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/football/repeat.webp"
+                    alt=""
+                    className={styles.repeatBtnImg}
+                    draggable={false}
+                  />
+                </button>
                 <div className={styles.historyRow} aria-label="Result history">
                   <div className={styles.historyStrip}>
-                    {[...history].reverse().map((brandId, i) => {
+                    {history.map((brandId, i) => {
                       const ring = ringIconForBrand(brandId);
                       const brand = CAR_BRANDS.find((b) => b.id === brandId);
                       return (
