@@ -106,6 +106,9 @@ export default function Lucky777Page() {
         src="/lucky77/splace-screen.jpeg?v=2"
         background="#12081f"
         progress={loadProgress}
+        cover
+        // Bar sits just under the "Loading" caption painted into the art.
+        loaderOnArt={{ at: 0.675, ratio: 1024 / 486 }}
       />
       <div className="game-viewport-content" ref={viewportRef}>
         <div

@@ -162,3 +162,20 @@
   padding-bottom: max(2.4rem, calc(env(safe-area-inset-bottom, 0px) + 1.6rem));
   background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.45) 60%);
 }
+
+/*
+ * loaderOnArt: put the loader at a fixed spot of the (cover-cropped) art.
+ * Rendered art height = max(width × ratio, height); it is cropped at
+ * object-position 30%, so its top = (screen height − art height) × 0.3.
+ */
+.loaderOnArt {
+  container-type: size;
+}
+
+.loaderOnArt .footer {
+  --art-h: max(calc(100cqw * var(--art-ratio)), 100cqh);
+  top: calc((100cqh - var(--art-h)) * 0.3 + var(--art-h) * var(--loader-at));
+  bottom: auto;
+  padding: 0 1rem;
+  background: none;
+}

@@ -248,10 +248,14 @@ export function Lucky777Hud({
           />
           <div id="lucky777-results" className={styles.footerResults}>
             <div className={styles.historyStrip}>
-              {history.map((winnerId, i) => {
+              {/* Newest result first (left), older ones to the right. */}
+              {history.slice().reverse().map((winnerId, i) => {
                 const item = optionById(winnerId);
                 return (
-                  <div key={`${winnerId}-${i}`} className={styles.historyDot}>
+                  <div
+                    key={`${history.length - 1 - i}-${winnerId}`}
+                    className={styles.historyDot}
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={item?.image}

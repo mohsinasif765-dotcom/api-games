@@ -20,6 +20,13 @@ type Props = {
    * part, for portrait splash art made for phones. Default: whole art + blur.
    */
   cover?: boolean;
+  /**
+   * With `cover`: pin the loader to a spot on the art instead of the screen
+   * bottom — e.g. just under a "Loading" caption painted into the art.
+   * `at` is that spot as a fraction of the art's height (0 top … 1 bottom),
+   * `ratio` the art's height / width.
+   */
+  loaderOnArt?: { at: number; ratio: number };
 };
 
 const FADE_MS = 420;
@@ -44,6 +51,7 @@ export function GameSplash({
   placeholder,
   visible = true,
   cover = false,
+  loaderOnArt,
 }: Props) {
   const [mounted, setMounted] = useState(visible);
   const [shown, setShown] = useState(0);
@@ -78,10 +86,16 @@ export function GameSplash({
 
   return (
     <div
-      className={`${styles.splash} ${cover ? styles.cover : ''} ${visible ? '' : styles.leaving}`}
+      className={`${styles.splash} ${cover ? styles.cover : ''} ${
+        cover && loaderOnArt ? styles.loaderOnArt : ''
+      } ${visible ? '' : styles.leaving}`}
       style={
         {
           backgroundColor: background,
+          ...(loaderOnArt && {
+            '--art-ratio': loaderOnArt.ratio,
+            '--loader-at': loaderOnArt.at,
+          }),
           '--splash-backdrop': `url("${backdrop}")`,
           '--splash-fade': `${FADE_MS}ms`,
         } as CSSProperties
