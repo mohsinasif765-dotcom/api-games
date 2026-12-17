@@ -242,17 +242,27 @@ export function Lucky77Hud({
             draggable={false}
           />
           <div className={styles.historyAtti}>
+            {history.length > 0 && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src="/77/new-badge.webp"
+                alt="New"
+                className={styles.historyNewBadge}
+                draggable={false}
+              />
+            )}
             <div className={styles.historyStrip}>
               {history.length === 0 && (
                 <span className={styles.historyEmpty}>—</span>
               )}
-              {[...history].slice(-8).map((winnerId, i, arr) => {
+              {/* Newest result first (left), older ones to the right. */}
+              {history.slice(-8).reverse().map((winnerId, i) => {
                 const item = optionById(winnerId);
-                const isNew = i === arr.length - 1;
+                const isNew = i === 0;
                 if (!item) return null;
                 return (
                   <div
-                    key={`h-${history.length - arr.length + i}-${winnerId}`}
+                    key={`h-${history.length - 1 - i}-${winnerId}`}
                     className={`${styles.historyDot} ${isNew ? styles.historyNew : ''}`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
