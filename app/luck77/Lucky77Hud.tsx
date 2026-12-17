@@ -256,14 +256,13 @@ export function Lucky77Hud({
                 <span className={styles.historyEmpty}>—</span>
               )}
               {/* Newest result first (left), older ones to the right. */}
-              {history.slice(-8).reverse().map((winnerId, i) => {
+              {history.slice(-10).reverse().map((winnerId, i) => {
                 const item = optionById(winnerId);
-                const isNew = i === 0;
                 if (!item) return null;
                 return (
                   <div
                     key={`h-${history.length - 1 - i}-${winnerId}`}
-                    className={`${styles.historyDot} ${isNew ? styles.historyNew : ''}`}
+                    className={styles.historyDot}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={item.image} alt={item.name} draggable={false} />

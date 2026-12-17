@@ -405,9 +405,10 @@
 .historyStrip {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 0.32rem;
-  overflow-x: auto;
+  /* spread the last 10 results across the whole capsule (reference) */
+  justify-content: space-between;
+  gap: 0.1rem;
+  overflow: hidden;
   width: 100%;
   height: 100%;
   scrollbar-width: none;
@@ -424,26 +425,23 @@
   line-height: 1;
 }
 
+/* Plain icons — no box behind them */
 .historyDot {
-  flex-shrink: 0;
-  width: 1.55rem;
-  height: 1.55rem;
-  border-radius: 0.32rem;
+  flex: 0 1 1.9rem;
+  min-width: 0;
+  height: 100%;
+  max-height: 1.9rem;
   display: grid;
   place-items: center;
-  background: rgba(12, 4, 28, 0.45);
-  border: 1px solid rgba(255, 213, 79, 0.5);
+  background: none;
+  border: 0;
 }
 
 .historyDot img {
-  width: 88%;
-  height: 88%;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
-}
-
-.historyNew {
-  border-color: #ff5fd9;
-  box-shadow: 0 0 8px rgba(255, 95, 217, 0.55);
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.45));
 }
 
 /* "NEW" badge sitting above the newest (left-most) result */
