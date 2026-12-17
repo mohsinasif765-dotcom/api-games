@@ -17,7 +17,7 @@ const STAGE_WIDTH = 390;
  * the layout shrinks to fit (see the module CSS, `cqh`); old WebViews without
  * them keep the previous, taller minimum.
  */
-const MIN_STAGE_HEIGHT = 590;
+const MIN_STAGE_HEIGHT = 470;
 const LEGACY_MIN_STAGE_HEIGHT = 710;
 
 export default function Lucky77Page() {

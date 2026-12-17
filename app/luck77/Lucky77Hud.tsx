@@ -122,49 +122,46 @@ export function Lucky77Hud({
   return (
     <>
       <div className={styles.hud}>
-        <button
-          type="button"
-          className={styles.homeBtn}
-          aria-label="Home"
-          onClick={() => window.history.back()}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/77/home-button.webp" alt="" draggable={false} />
-        </button>
-
-        <div className={styles.topBar}>
-          <div className={styles.topLeft} />
-
-          <div className={styles.roundLabel}>
-            Round:{round?.round_number ?? '000'}
+        <div className={styles.wheelArea}>
+          <div className={styles.topLeft}>
+            <button
+              type="button"
+              className={styles.homeBtn}
+              aria-label="Home"
+              onClick={() => window.history.back()}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/77/home-button.webp" alt="" draggable={false} />
+            </button>
+            <div className={styles.roundLabel}>
+              Round:{round?.round_number ?? '000'}
+            </div>
           </div>
 
-          <div className={styles.sideTools} />
-        </div>
-
-        <div className={styles.wheelStage}>
-          <div ref={canvasHostRef} className={styles.canvasHost} />
-          {/* Gold V clipped to hole — cannot paint over faream rim */}
-          <div className={styles.hubPointerClip} aria-hidden>
-            <span className={`${styles.hubPointerArm} ${styles.hubPointerArmL}`} />
-            <span className={`${styles.hubPointerArm} ${styles.hubPointerArmR}`} />
+          <div className={styles.wheelStage}>
+            <div ref={canvasHostRef} className={styles.canvasHost} />
+            {/* Gold V clipped to hole — cannot paint over faream rim */}
+            <div className={styles.hubPointerClip} aria-hidden>
+              <span className={`${styles.hubPointerArm} ${styles.hubPointerArmL}`} />
+              <span className={`${styles.hubPointerArm} ${styles.hubPointerArmR}`} />
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/77/faream-77.webp?v=1"
+              alt=""
+              className={styles.frameOverlay}
+              draggable={false}
+            />
+            {/* Center orb — shared center of faream hole + spinning wheel */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/77/santer-sarkal.webp?v=1"
+              alt=""
+              className={styles.hubCenterOrb}
+              draggable={false}
+            />
+            <div className={styles.hubTimer}>{timerLabel}</div>
           </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/77/faream-77.webp?v=1"
-            alt=""
-            className={styles.frameOverlay}
-            draggable={false}
-          />
-          {/* Center orb — shared center of faream hole + spinning wheel */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/77/santer-sarkal.webp?v=1"
-            alt=""
-            className={styles.hubCenterOrb}
-            draggable={false}
-          />
-          <div className={styles.hubTimer}>{timerLabel}</div>
           {/* Reference right stack: My Bets → Help → History → Speaker → Repeat Bet */}
           <div className={styles.rightIconStack}>
             <button
@@ -295,14 +292,16 @@ export function Lucky77Hud({
                   onClick={() => controller?.placeBetOnOption(opt.id)}
                 >
                   <div className={styles.betPool}>{roomBet.toLocaleString()}</div>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={opt.image}
-                    alt={opt.name}
-                    className={styles.betIcon}
-                    draggable={false}
-                  />
-                  <div className={styles.betMult}>x{opt.multiplier}</div>
+                  <div className={styles.betIconRow}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={opt.image}
+                      alt={opt.name}
+                      className={styles.betIcon}
+                      draggable={false}
+                    />
+                    <div className={styles.betMult}>x{opt.multiplier}</div>
+                  </div>
                   <div className={styles.betMine}>{myBet.toLocaleString()}</div>
                 </button>
               );
