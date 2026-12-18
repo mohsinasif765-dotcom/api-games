@@ -17,7 +17,7 @@ const WRITE = process.argv.includes('--write');
 const PLAY_DAIRA = 'c01933f1-d1a9-42a2-8ee5-30707c47e190';
 const META = {
   kind: 'crash',
-  betting_seconds: 8,
+  betting_seconds: 15,
   crash_pause_seconds: 4,
   max_multiplier: 100,
   growth: 0.12,

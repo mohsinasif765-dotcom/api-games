@@ -33,9 +33,21 @@ const CHIPS = [
   { value: 50000, label: '50k' },
   { value: 100000, label: '100k' },
 ];
-const HISTORY_MAX = 30;
+const HISTORY_MAX = 50;
+/** Row/column labels for the Explosion point grid in the ALL popup. */
+const EXPL_ROWS = [50, 40, 30, 20, 10] as const;
+const EXPL_COLS = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1] as const;
+const STAT_THRESHOLDS = [1, 2, 3, 4, 5, 10] as const;
+const STAT_WINDOWS = [10, 20, 30, 50, 100] as const;
+
+function explPillClass(m: number) {
+  if (m >= 10) return 'pillOrange';
+  if (m >= 5) return 'pillPurple';
+  if (m >= 2) return 'pillGreen';
+  return 'pillCyan';
+}
 /** The rocket art's nose points this many degrees right of straight up. */
-const ART_TILT_DEG = 28;
+const ART_TILT_DEG = 22;
 
 type Round = {
   id: string;
@@ -432,6 +444,12 @@ export default function RocketRushPage() {
     let raf = 0;
     let frozen: { t: number; m: number } | null = null;
     let frozenFor: string | null = null;
+    // Low-pass filtered rocket rotation: every frame the real target tilt is
+    // computed from the current (t, m), then the displayed tilt eases toward
+    // it. Prevents the nose from snapping when zoom caps or phase handoffs
+    // move the target tilt by a chunk in one frame.
+    let smoothTilt = -ART_TILT_DEG;
+    let lastDrawMs = performance.now();
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
@@ -442,6 +460,15 @@ export default function RocketRushPage() {
       const ph = phaseOf(r);
       const now = clockRef.current.serverNow();
       const launch = r.betting_ends_at ? Date.parse(r.betting_ends_at) : NaN;
+      const nowMs = performance.now();
+      const frameDt = Math.min(0.05, Math.max(0.001, (nowMs - lastDrawMs) / 1000));
+      lastDrawMs = nowMs;
+      // Ease toward target tilt at ~8 Hz, independent of frame rate.
+      const easeTilt = (target: number) => {
+        const k = 1 - Math.exp(-frameDt * 8);
+        smoothTilt += (target - smoothTilt) * k;
+        return smoothTilt;
+      };
 
       // Canvas size follows the stage (crisp on hi-dpi).
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -457,15 +484,17 @@ export default function RocketRushPage() {
       ctx.clearRect(0, 0, W, H);
 
       // During flying the curve starts bottom-left, out of the pad:
-      // the rocket re-enters from there after launch.
-      const x0 = W * 0.12;
-      const y0 = H * 0.92;
-      const gw = W * 0.72;
-      const gh = H * 0.62;
-      // Pad centre on the moon horizon (visible only during betting).
-      // padY is where the rocket bottom sits.
+      // the rocket re-enters from there after launch. Origin sits at the
+      // very corner so the rocket enters half-cropped, like the reference.
+      const x0 = W * -0.02;
+      const y0 = H * 0.99;
+      const gw = W * 0.78;
+      const gh = H * 0.72;
+      // Rocket pad = top of the centre moon. .moonBlock is at top ~22%
+      // with the moon ~34% of stage width (see CSS). Rocket's bottom sits
+      // at the moon's top edge.
       const padX = W * 0.5;
-      const padY = H * 0.80;
+      const padY = H * 0.94;
 
       let t = 0;
       let m = 1;
@@ -483,8 +512,8 @@ export default function RocketRushPage() {
         m = frozen.m;
       }
 
-      const xMax = Math.max(8, t * 1.15);
-      const yMax = Math.max(1.6, m * 1.2);
+      const xMax = Math.max(4, t * 1.15);
+      const yMax = Math.max(1.6, m * 1.25);
       const px = (tt: number) => x0 + (tt / xMax) * gw;
       const py = (mm: number) => y0 - ((mm - 1) / (yMax - 1)) * gh;
 
@@ -507,6 +536,73 @@ export default function RocketRushPage() {
       if (readoutRef.current && readoutRef.current.dataset.phase !== ph) {
         readoutRef.current.dataset.phase = ph;
       }
+      // Podium shows only in flying/crashed when the player has no bet
+      // in this round. Tracked here to stay in lock-step with ph.
+      const my0 = minesRef.current[0];
+      const my1 = minesRef.current[1];
+      const hasBet =
+        (my0 && my0.roundId === r.id) || (my1 && my1.roundId === r.id);
+      const wantWaiting =
+        !hasBet && (ph === 'flying' || ph === 'crashed') ? '1' : '0';
+      if (stage.dataset.waiting !== wantWaiting) stage.dataset.waiting = wantWaiting;
+      // ─── launch dash (round-start climb) ──────────
+      // The rocket shoots straight up from the pad, exits the top,
+      // then re-enters at the bottom-left and follows the flight curve.
+      // Triggered as soon as the countdown reaches 0 (local clock),
+      // independent of server phase, so there's no visible pause.
+      const LAUNCH_SEC = 1.6;
+      const launchElapsed = Number.isFinite(launch) ? (now - launch) / 1000 : -1;
+      let launchT = -1;
+      // Keep the straight-up launch animation playing even if the server
+      // flips to 'crashed' during it, so a snap-crash round doesn't jump
+      // straight to a blast at the pad before the rocket ever appeared
+      // in the curve flight.
+      if (
+        launchElapsed >= 0 &&
+        launchElapsed < LAUNCH_SEC &&
+        (ph === 'flying' ||
+          ph === 'crashed' ||
+          (ph === 'betting' && now >= launch))
+      ) {
+        launchT = Math.min(LAUNCH_SEC - 0.001, launchElapsed);
+      }
+      // Horizon moon stays visible during the launch dash + re-entry
+      // transition so both moons are briefly on screen; then it fades.
+      const wantLaunch = launchT >= 0 ? '1' : '0';
+      if (stage.dataset.launch !== wantLaunch) stage.dataset.launch = wantLaunch;
+
+      // Rocket tilt comes from the multiplier, not the curve tangent — tangent
+      // swings when the plot zooms, which looked jittery. Range: -22° (upright
+      // on the pad) to -44° (strong forward lean at m≥5).
+      const tiltFor = (mm: number) => {
+        const p = Math.min(1, Math.max(0, (mm - 1) / 4));
+        return -ART_TILT_DEG - p * 22;
+      };
+
+      if (launchT >= 0) {
+        const k = launchT / LAUNCH_SEC; // 0 → 1
+        // Near-constant upward speed so the climb is plainly visible;
+        // a hint of final acceleration just before leaving the frame.
+        const eased = 0.8 * k + 0.2 * k * k;
+        const rx = padX;
+        const ry = padY - 70 - eased * (padY + 240); // past top of stage
+        // No multiplier yet — this is the round-start animation.
+        // The count starts only after the curve-flight rocket re-enters.
+        if (multRef.current) {
+          multRef.current.textContent = '';
+          multRef.current.dataset.state = 'launch';
+        }
+        if (subRef.current) subRef.current.textContent = '';
+        smoothTilt = -ART_TILT_DEG;
+        if (rocketRef.current) {
+          rocketRef.current.dataset.state = 'fly';
+          // Stay fully visible until very near the top, then fade out.
+          rocketRef.current.style.opacity = String(Math.max(0, 1 - Math.max(0, k - 0.75) * 4));
+          rocketRef.current.style.transform = `translate(${rx - 52}px, ${ry - 74}px) rotate(${-ART_TILT_DEG}deg)`;
+        }
+        if (burstRef.current) burstRef.current.dataset.on = '0';
+        return;
+      }
 
       if (ph === 'betting') {
         const left = Number.isFinite(launch) ? Math.max(0, launch - now) : 0;
@@ -515,61 +611,124 @@ export default function RocketRushPage() {
           multRef.current.dataset.state = 'count';
         }
         if (subRef.current) subRef.current.textContent = 'count down';
+        smoothTilt = -ART_TILT_DEG;
         if (rocketRef.current) {
           rocketRef.current.dataset.state = 'idle';
-          // Rocket sits on the moon horizon.
+          // Rocket sits on the moon horizon, standing straight.
           rocketRef.current.style.opacity = '1';
-          rocketRef.current.style.transform = `translate(${padX - 52}px, ${padY - 138}px)`;
+          rocketRef.current.style.transform = `translate(${padX - 52}px, ${padY - 138}px) rotate(${-ART_TILT_DEG}deg)`;
         }
         if (burstRef.current) burstRef.current.dataset.on = '0';
         return;
       }
 
-      // ─── launch dash (first 0.6s of flying) ─────────────
-      // The rocket shoots straight up from the pad, exits the top,
-      // then re-enters at the bottom-left and follows the flight curve.
-      const LAUNCH_SEC = 0.6;
-      if (ph === 'flying' && t < LAUNCH_SEC) {
-        const k = t / LAUNCH_SEC; // 0 → 1
-        // ease-in: cheap but reads as acceleration.
-        const eased = k * k;
-        const rx = padX;
-        const ry = padY - 70 - eased * (padY + 200); // past top of stage
+      // Re-entry glide: for REENTRY_SEC after the launch dash, slide the
+      // rocket in from off-screen bottom-left to where the curve has it,
+      // so the arrival is visible instead of a pop-in. Quadratic bezier
+      // through the curve's natural origin so the path bends smoothly and
+      // joins the main flight curve tangent without a visible kink.
+      const REENTRY_SEC = 0.6;
+      if (
+        (ph === 'flying' || ph === 'crashed') &&
+        launchElapsed >= LAUNCH_SEC &&
+        launchElapsed < LAUNCH_SEC + REENTRY_SEC
+      ) {
+        const k = (launchElapsed - LAUNCH_SEC) / REENTRY_SEC;
+        const u = 1 - (1 - k) * (1 - k); // ease-out
+        const curveT = launchElapsed;
+        const curveM = Math.min(Math.exp(GROWTH * curveT), m);
+        const tipX = px(curveT);
+        const tipY = py(curveM);
+        const startX = -80;
+        const startY = H + 80;
+        // Control point on the flight curve near the origin, so the arc
+        // bends through the curve rather than cutting a straight line.
+        const ctrlU = 0.35;
+        const ctrlX = startX + (tipX - startX) * ctrlU;
+        const ctrlY = py(Math.min(Math.exp(GROWTH * 0.4), curveM));
+        const mu = 1 - u;
+        const rx = mu * mu * startX + 2 * mu * u * ctrlX + u * u * tipX;
+        const ry = mu * mu * startY + 2 * mu * u * ctrlY + u * u * tipY;
+        // Short dashed trail from the curve's natural origin along the
+        // power curve up to the rocket's current position — matches the
+        // main flight trail so the hand-off has no visible kink.
+        ctx.beginPath();
+        const trailOX = px(0);
+        const trailOY = py(1);
+        ctx.moveTo(trailOX, trailOY);
+        const trailSteps = 32;
+        for (let i = 1; i <= trailSteps; i++) {
+          const uu = i / trailSteps;
+          const xi = trailOX + (rx - trailOX) * uu;
+          const yi = trailOY + (ry - trailOY) * Math.pow(uu, 2.4);
+          ctx.lineTo(xi, yi);
+        }
+        ctx.setLineDash([12, 9]);
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = ph === 'crashed' ? '#ff6a5d' : '#ffc93c';
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (multRef.current) {
+          multRef.current.textContent = fmtMult(Math.min(multAt(curveT * 1000), MAX_MULT));
+          multRef.current.dataset.state = 'fly';
+        }
+        if (subRef.current) subRef.current.textContent = 'Flight height';
         if (rocketRef.current) {
           rocketRef.current.dataset.state = 'fly';
-          rocketRef.current.style.opacity = String(Math.max(0, 1 - k * 1.2));
-          rocketRef.current.style.transform = `translate(${rx - 52}px, ${ry - 74}px) rotate(${-ART_TILT_DEG}deg)`;
+          rocketRef.current.style.opacity = '1';
+          const tilt = easeTilt(tiltFor(curveM));
+          rocketRef.current.style.transform = `translate(${rx - 52}px, ${ry - 74}px) rotate(${tilt}deg)`;
         }
         if (burstRef.current) burstRef.current.dataset.on = '0';
         return;
       }
 
-      // Flight path: dashed trail from the pad to the rocket.
-      const steps = 64;
-      ctx.beginPath();
-      ctx.moveTo(px(0), py(1));
-      for (let i = 1; i <= steps; i++) {
-        const tt = (t * i) / steps;
-        ctx.lineTo(px(tt), py(Math.min(Math.exp(GROWTH * tt), m)));
+      // Snap-crash: round crashed before the rocket ever re-entered the
+      // curve flight. Skip the blast (nothing was ever there to blast) and
+      // just show the "Crashed" readout until the next betting phase.
+      if (ph === 'crashed' && t < LAUNCH_SEC + REENTRY_SEC) {
+        if (rocketRef.current) {
+          rocketRef.current.dataset.state = 'gone';
+        }
+        if (burstRef.current) burstRef.current.dataset.on = '0';
+        if (multRef.current) {
+          multRef.current.textContent = fmtMult(m);
+          multRef.current.dataset.state = 'crash';
+        }
+        if (subRef.current) subRef.current.textContent = 'Crashed';
+        return;
       }
+
+      // Flight path: smooth dashed trail from the pad corner to the rocket.
+      // Quadratic bezier with a control point at the bottom-right of the
+      // span, same shape as the aviator trail — reads cleanly at every
+      // multiplier and doesn't wobble when the plot zooms out.
       const tipX = px(t);
       const tipY = py(m);
-      ctx.setLineDash([12, 9]);
-      ctx.lineWidth = 3.5;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = ph === 'crashed' ? '#ff6a5d' : '#ffc93c';
-      ctx.stroke();
-      ctx.setLineDash([]);
+      const originX = px(0);
+      const originY = py(1);
+      if (ph !== 'crashed') {
+        const ctrlX = originX + (tipX - originX) * 0.55;
+        const ctrlY = originY;
+        ctx.beginPath();
+        ctx.moveTo(originX, originY);
+        ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY);
+        ctx.setLineDash([12, 9]);
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#ffc93c';
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
-      // Rocket at the tip, nose along the curve.
-      const tt2 = Math.max(0, t - 0.25);
-      const dx = tipX - px(tt2);
-      const dy = tipY - py(Math.min(Math.exp(GROWTH * tt2), m));
-      const heading = (Math.atan2(dx, -dy) * 180) / Math.PI; // 0 = up, 90 = right
+      // Rocket at the tip. Tilt eases toward tiltFor(m), same formula as
+      // re-entry, so the hand-off is continuous and the nose never snaps.
       if (rocketRef.current) {
         rocketRef.current.dataset.state = ph === 'crashed' ? 'gone' : 'fly';
-        rocketRef.current.style.opacity = '1';
-        rocketRef.current.style.transform = `translate(${tipX - 52}px, ${tipY - 74}px) rotate(${heading - ART_TILT_DEG}deg)`;
+        rocketRef.current.style.opacity = ph === 'crashed' ? '0' : '1';
+        const tilt = easeTilt(tiltFor(m));
+        rocketRef.current.style.transform = `translate(${tipX - 52}px, ${tipY - 74}px) rotate(${tilt}deg)`;
       }
       if (burstRef.current) {
         const on = ph === 'crashed' ? '1' : '0';
@@ -660,6 +819,7 @@ export default function RocketRushPage() {
         progress={progress}
         visible={splash}
         cover
+        loaderOnArt={{ at: 0.62, ratio: 1672 / 941 }}
       />
 
       <header className={styles.top}>
@@ -722,12 +882,17 @@ export default function RocketRushPage() {
             />
           ))}
         </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/rocket-rush/moon.webp" alt="" className={styles.moon} draggable={false} />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/rocket-rush/moon_horizon.webp" alt="" className={styles.horizon} draggable={false} />
-        <div className={styles.moonWave} aria-hidden />
-        <div className={styles.moonWaveRing} aria-hidden />
+        <div className={styles.moonHorizon} aria-hidden>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/rocket-rush/moon.webp" alt="" className={styles.moonImg} draggable={false} />
+        </div>
+        <div className={styles.moonCenter} aria-hidden>
+          <div className={styles.moonRing} data-i="0" />
+          <div className={styles.moonRing} data-i="1" />
+          <div className={styles.moonRing} data-i="2" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/rocket-rush/moon.webp" alt="" className={styles.moonImg} draggable={false} />
+        </div>
         <canvas ref={canvasRef} className={styles.canvas} />
         <div ref={burstRef} className={styles.burst} data-on="0" aria-hidden>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -738,6 +903,29 @@ export default function RocketRushPage() {
           <img src="/rocket-rush/rocket-idle.webp" alt="" className={styles.rocketIdle} draggable={false} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/rocket-rush/rocket-fly.webp" alt="" className={styles.rocketFly} draggable={false} />
+        </div>
+        <div className={styles.joinNow} aria-hidden>
+          Join Now!
+        </div>
+        <div className={styles.podium} aria-hidden>
+          <div className={styles.podiumSlot} data-rank="2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/rocket-rush/astro_white.webp" alt="" draggable={false} />
+            <span className={styles.podiumLabel}>vacancy</span>
+            <span className={styles.podiumNum} data-rank="2">2</span>
+          </div>
+          <div className={styles.podiumSlot} data-rank="1">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/rocket-rush/astro_hero.webp" alt="" draggable={false} />
+            <span className={styles.podiumLabel}>vacancy</span>
+            <span className={styles.podiumNum} data-rank="1">1</span>
+          </div>
+          <div className={styles.podiumSlot} data-rank="3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/rocket-rush/astro_white.webp" alt="" draggable={false} />
+            <span className={styles.podiumLabel}>vacancy</span>
+            <span className={styles.podiumNum} data-rank="3">3</span>
+          </div>
         </div>
         <div className={styles.readout} ref={readoutRef}>
           <div ref={subRef} className={styles.readoutSub}>
@@ -790,7 +978,10 @@ export default function RocketRushPage() {
         </button>
       </div>
 
-      <div className={`${styles.panelRow} ${twinOn ? styles.panelRow2 : ''}`}>
+      <div
+        className={`${styles.panelRow} ${twinOn ? styles.panelRow2 : ''}`}
+        data-phase={phase}
+      >
         {(twinOn ? ([0, 1] as const) : ([0] as const)).map((idx) => {
           const slot = idx as 0 | 1;
           const cans = twinOn ? CHIPS.slice(0, 3) : CHIPS;
@@ -818,7 +1009,7 @@ export default function RocketRushPage() {
                 {kind === 'wait' ? (
                   <>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/rocket-rush/blocked.webp" alt="" className={styles.hazardIcon} draggable={false} />
+                    <img src="/rocket-rush/fuel_blocked.webp" alt="" className={styles.hazardIcon} draggable={false} />
                     <span className={styles.hazardText}>wait for next round</span>
                   </>
                 ) : kind === 'cash' ? (
@@ -988,19 +1179,83 @@ export default function RocketRushPage() {
       )}
 
       {allOpen && (
-        <div className={styles.sheetBack} onClick={() => setAllOpen(false)}>
-          <div className={styles.sheet} onClick={(e) => e.stopPropagation()}>
-            <h2>Last {history.length} rounds</h2>
-            <div className={styles.allGrid}>
-              {history.map((m, i) => (
-                <span key={`${i}-${m}`} className={`${styles.pill} ${pillClass(m)}`}>
-                  {fmtMult(m)}
-                </span>
-              ))}
+        <div
+          className={styles.explBackdrop}
+          onClick={() => setAllOpen(false)}
+        >
+          <div className={styles.explSheet} onClick={(e) => e.stopPropagation()}>
+            <header className={styles.explHead}>
+              <button
+                type="button"
+                className={styles.explBackBtn}
+                onClick={() => setAllOpen(false)}
+                aria-label="Back"
+              >
+                ←
+              </button>
+              <h2>Explosion point</h2>
+            </header>
+            <div className={styles.explGridWrap}>
+              <div className={styles.explGrid} role="table">
+                {EXPL_ROWS.map((row) => {
+                  const r = row / 10 - 1;
+                  return (
+                    <div key={row} className={styles.explRow}>
+                      <span className={styles.explRowLabel}>{row}</span>
+                      {EXPL_COLS.map((col) => {
+                        const idx = r * 10 + (col - 1);
+                        const m = history[idx];
+                        return (
+                          <span
+                            key={col}
+                            className={`${styles.explPill} ${
+                              m == null ? styles.explPillEmpty : styles[explPillClass(m)]
+                            }`}
+                          >
+                            {m == null ? '—' : m.toFixed(2)}
+                            {idx === 0 && m != null && (
+                              <span className={styles.newBadge}>new</span>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+                <div className={styles.explColLabels}>
+                  <span className={styles.explRowLabel} aria-hidden />
+                  {EXPL_COLS.map((col) => (
+                    <span key={col} className={styles.explColLabel}>
+                      {String(col).padStart(2, '0')}
+                    </span>
+                  ))}
+                </div>
+              </div>
             </div>
-            <button type="button" className={styles.sheetClose} onClick={() => setAllOpen(false)}>
-              Close
-            </button>
+            <h3 className={styles.explStatsTitle}>Explosion point statistics:</h3>
+            <div className={styles.explStatsWrap}>
+              <table className={styles.explStats}>
+                <thead>
+                  <tr>
+                    <th>height</th>
+                    {STAT_WINDOWS.map((n) => (
+                      <th key={n}>last {n} rnds</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {STAT_THRESHOLDS.map((th) => (
+                    <tr key={th}>
+                      <td>&gt;{th}x</td>
+                      {STAT_WINDOWS.map((n) => {
+                        const c = history.slice(0, n).filter((v) => v > th).length;
+                        return <td key={n}>{c}</td>;
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}

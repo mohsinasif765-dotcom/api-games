@@ -182,6 +182,7 @@ const GameArea: React.FC<GameAreaProps> = ({
     <div
       ref={containerRef}
       className="relative w-full h-full bg-[#0a0b0c] rounded-2xl overflow-hidden border border-white/10 flex items-center justify-center mx-auto transition-colors duration-500"
+      style={{ containerType: 'size' }}
     >
       <div className="absolute inset-0 flex items-center justify-center opacity-20">
         <div className="w-full h-full bg-[radial-gradient(circle_at_center,_#333_1px,_transparent_1px)] bg-[length:50px_50px]" />
@@ -210,7 +211,10 @@ const GameArea: React.FC<GameAreaProps> = ({
             <div className="relative flex flex-col items-center">
               {waitingProgress < 0.5 ? (
                 <div className="flex flex-col items-center drop-shadow-2xl">
-                  <span className="text-white text-xl sm:text-2xl font-black uppercase tracking-[0.2em] mb-2 drop-shadow-lg opacity-80 whitespace-nowrap">
+                  <span
+                    className="text-white font-black uppercase tracking-[0.2em] mb-2 drop-shadow-lg opacity-80 whitespace-nowrap"
+                    style={{ fontSize: 'clamp(0.9rem, 4cqmin, 1.6rem)' }}
+                  >
                     FLEW AWAY!
                   </span>
                 </div>
@@ -220,9 +224,13 @@ const GameArea: React.FC<GameAreaProps> = ({
                   <img
                     src="/aviator/image.png"
                     alt="Partners"
-                    className="w-[240px] md:w-[320px] h-auto drop-shadow-2xl"
+                    className="h-auto drop-shadow-2xl"
+                    style={{ width: 'min(60cqmin, 320px)' }}
                   />
-                  <div className="absolute top-[60%] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[200px] md:w-[280px] h-1.5 bg-gray-800/80 rounded-full overflow-hidden border border-white/5 shadow-[0_0_20px_rgba(0,0,0,0.8)]">
+                  <div
+                    className="absolute top-[60%] left-1/2 -translate-x-1/2 -translate-y-1/2 h-1.5 bg-gray-800/80 rounded-full overflow-hidden border border-white/5 shadow-[0_0_20px_rgba(0,0,0,0.8)]"
+                    style={{ width: 'min(50cqmin, 280px)' }}
+                  >
                     <motion.div
                       className="h-full bg-red-600 shadow-[0_0_10px_rgba(220,38,38,0.8)]"
                       initial={{ width: '100%' }}
@@ -252,10 +260,16 @@ const GameArea: React.FC<GameAreaProps> = ({
                 animate={{ opacity: 1 }}
                 className="flex flex-col items-center absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full"
               >
-                <span className="text-white text-xl sm:text-2xl font-black uppercase tracking-[0.2em] mb-2 drop-shadow-lg opacity-80 whitespace-nowrap">
+                <span
+                  className="text-white font-black uppercase tracking-[0.2em] mb-2 drop-shadow-lg opacity-80 whitespace-nowrap"
+                  style={{ fontSize: 'clamp(0.9rem, 4cqmin, 1.6rem)' }}
+                >
                   FLEW AWAY!
                 </span>
-                <span className="text-red-600 text-6xl sm:text-8xl md:text-9xl font-black italic tracking-tighter drop-shadow-[0_0_30px_rgba(217,4,41,0.8)]">
+                <span
+                  className="text-red-600 font-black italic tracking-tighter drop-shadow-[0_0_30px_rgba(217,4,41,0.8)]"
+                  style={{ fontSize: 'clamp(2.5rem, 18cqmin, 9rem)' }}
+                >
                   {multiplier.toFixed(2)}x
                 </span>
               </motion.div>
@@ -264,7 +278,8 @@ const GameArea: React.FC<GameAreaProps> = ({
                 key="active"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                className="text-white text-5xl sm:text-8xl md:text-9xl font-black italic tracking-tighter drop-shadow-[0_0_20px_rgba(255,255,255,0.3)] relative z-10 w-full px-4 overflow-hidden"
+                className="text-white font-black italic tracking-tighter drop-shadow-[0_0_20px_rgba(255,255,255,0.3)] relative z-10 w-full px-4 overflow-hidden"
+                style={{ fontSize: 'clamp(2.25rem, 18cqmin, 9rem)' }}
                 ref={multiplierTextRef}
               >
                 1.00x
@@ -307,7 +322,10 @@ const GameArea: React.FC<GameAreaProps> = ({
         className="absolute z-20 pointer-events-none"
         style={{ left: '-8%', bottom: '-12%', opacity: 1, transformOrigin: 'center', willChange: 'left, bottom, transform' }}
       >
-        <div className="relative w-[180px] sm:w-[280px] h-auto drop-shadow-[0_0_35px_rgba(255,255,255,0.2)] preserve-3d">
+        <div
+          className="relative h-auto drop-shadow-[0_0_35px_rgba(255,255,255,0.2)] preserve-3d"
+          style={{ width: 'min(42cqmin, 280px)' }}
+        >
           {lottieData && <Lottie animationData={lottieData} loop className="w-full h-auto" />}
         </div>
       </div>

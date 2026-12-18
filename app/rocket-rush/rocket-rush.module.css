@@ -283,91 +283,91 @@
   }
 }
 
-.moon {
-  position: absolute;
-  top: 42%;
-  left: 7%;
-  width: 15%;
-  max-width: 5rem;
-  opacity: 0.7;
-  filter: drop-shadow(0 0 18px rgba(255, 240, 200, 0.35));
-  pointer-events: none;
-  transition: top 0.5s ease-out, left 0.5s ease-out, width 0.5s ease-out,
-    max-width 0.5s ease-out, opacity 0.35s ease-out;
-}
-.stage[data-phase='flying'] .moon,
-.stage[data-phase='crashed'] .moon {
-  top: 16%;
-  left: 50%;
-  width: 36%;
-  max-width: 11rem;
-  opacity: 1;
-  transform: translateX(-50%);
-}
-
-.horizon {
+.moonHorizon {
   position: absolute;
   left: 50%;
-  bottom: 0;
-  width: 125%;
-  max-width: 40rem;
-  height: 11%;
+  bottom: -46%;
+  width: 78%;
+  max-width: 24rem;
+  aspect-ratio: 1;
   transform: translateX(-50%);
-  object-fit: cover;
-  object-position: top;
   pointer-events: none;
-  transition: opacity 0.35s ease-out;
+  display: grid;
+  place-items: center;
   opacity: 1;
+  transition: opacity 0.6s ease-out;
 }
-.stage[data-phase='flying'] .horizon,
-.stage[data-phase='crashed'] .horizon {
+.stage[data-phase='flying'] .moonHorizon,
+.stage[data-phase='crashed'] .moonHorizon {
   opacity: 0;
 }
-.moonWave {
+.stage[data-launch='1'] .moonHorizon {
+  opacity: 1;
+}
+.moonCenter {
   position: absolute;
   left: 50%;
-  bottom: -3%;
-  width: 70%;
-  max-width: 28rem;
-  aspect-ratio: 2 / 1;
+  top: 20%;
+  width: 36%;
+  max-width: 11rem;
+  aspect-ratio: 1;
   transform: translateX(-50%);
-  border-radius: 100% 100% 0 0;
-  background: radial-gradient(60% 100% at 50% 100%, rgba(255, 220, 160, 0.55), rgba(255, 220, 160, 0) 70%);
   pointer-events: none;
-  transition: opacity 0.35s ease-out;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity 0.4s ease-out;
 }
-.moonWaveRing {
-  position: absolute;
-  left: 50%;
-  bottom: -2%;
-  width: 45%;
-  aspect-ratio: 2 / 1;
-  transform: translateX(-50%);
-  border-radius: 100% 100% 0 0;
-  box-shadow: 0 0 0 2px rgba(255, 230, 170, 0.35);
-  animation: moonPulse 2.4s ease-out infinite;
-  pointer-events: none;
+.stage[data-phase='flying'] .moonCenter,
+.stage[data-phase='crashed'] .moonCenter {
+  opacity: 1;
 }
-@keyframes moonPulse {
+.stage[data-launch='1'] .moonCenter {
+  opacity: 0;
+}
+.moonImg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  opacity: 0.95;
+  filter: drop-shadow(0 0 22px rgba(255, 240, 200, 0.5));
+}
+.moonRing {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 0;
+  background: radial-gradient(
+    circle,
+    rgba(255, 230, 170, 0.18) 42%,
+    rgba(255, 230, 170, 0.06) 55%,
+    rgba(255, 230, 170, 0) 72%
+  );
+  animation: moonRipple 3.6s ease-out infinite;
+  transform: scale(0.75);
+  opacity: 0;
+  filter: blur(6px);
+}
+.moonRing[data-i='1'] {
+  animation-delay: 1.05s;
+}
+.moonRing[data-i='2'] {
+  animation-delay: 2.1s;
+}
+@keyframes moonRipple {
   0% {
-    transform: translateX(-50%) scale(0.6);
-    opacity: 0.8;
+    transform: scale(0.8);
+    opacity: 0.55;
   }
-  80% {
-    transform: translateX(-50%) scale(1.5);
+  85% {
+    transform: scale(1.55);
     opacity: 0;
   }
   100% {
-    transform: translateX(-50%) scale(1.5);
+    transform: scale(1.55);
     opacity: 0;
   }
-}
-.stage[data-phase='flying'] .moonWave,
-.stage[data-phase='crashed'] .moonWave,
-.stage[data-phase='flying'] .moonWaveRing,
-.stage[data-phase='crashed'] .moonWaveRing {
-  opacity: 0;
-  animation: none;
 }
 
 .canvas {
@@ -406,16 +406,164 @@
 .rocket[data-state='idle'] .rocketIdle {
   width: 92px;
   height: 120px;
-  animation: idleBob 1.6s ease-in-out infinite;
 }
 .rocket[data-state='gone'] {
   opacity: 0;
-  transition: opacity 0.15s;
 }
 @keyframes idleBob {
   50% {
     transform: translateY(-4px);
   }
+}
+
+.joinNow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 54%;
+  text-align: center;
+  font-size: 2.6rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+}
+.stage[data-waiting='1'][data-phase='crashed'] .joinNow {
+  animation: joinNowFlash 2.2s ease-out forwards;
+}
+@keyframes joinNowFlash {
+  0%   { opacity: 0; }
+  45%  { opacity: 0; }
+  55%  { opacity: 1; }
+  85%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.podium {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 0;
+  padding: 0;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(45%);
+  transition: opacity 0.35s ease-out, transform 0.45s cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+.stage[data-waiting='1'][data-phase='crashed'] .podium {
+  opacity: 1;
+  transform: translateY(0);
+  transition-delay: 2.2s;
+}
+.podiumSlot {
+  position: relative;
+  width: 5.6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.podiumSlot[data-rank='1'] {
+  width: 6.4rem;
+  z-index: 2;
+}
+/* Coloured star-burst halo behind each astronaut, slowly rotating. */
+.podiumSlot::before {
+  content: '';
+  position: absolute;
+  top: -0.3rem;
+  left: 50%;
+  width: 6.4rem;
+  height: 6.4rem;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background:
+    repeating-conic-gradient(
+      from 0deg,
+      rgba(140, 220, 255, 0.7) 0deg 7deg,
+      rgba(140, 220, 255, 0) 7deg 22deg
+    );
+  mask: radial-gradient(circle, #000 42%, transparent 72%);
+  -webkit-mask: radial-gradient(circle, #000 42%, transparent 72%);
+  animation: burstSpin 14s linear infinite,
+    burstPulse 2.2s ease-in-out infinite;
+  transform-origin: center;
+  z-index: 0;
+}
+.podiumSlot[data-rank='1']::before {
+  width: 7.8rem;
+  height: 7.8rem;
+  top: -0.5rem;
+  background:
+    repeating-conic-gradient(
+      from 0deg,
+      rgba(255, 220, 80, 0.85) 0deg 7deg,
+      rgba(255, 220, 80, 0) 7deg 22deg
+    );
+  animation: burstSpin 10s linear infinite,
+    burstPulse 1.6s ease-in-out infinite;
+}
+.podiumSlot[data-rank='3']::before {
+  animation-delay: -4s, -1s;
+}
+@keyframes burstSpin {
+  to { transform: translateX(-50%) rotate(360deg); }
+}
+@keyframes burstPulse {
+  50% { filter: brightness(1.35); }
+}
+.podiumSlot img {
+  position: relative;
+  width: 86%;
+  height: auto;
+  z-index: 1;
+  filter: drop-shadow(0 0 10px rgba(130, 200, 255, 0.35));
+}
+.podiumSlot[data-rank='1'] img {
+  width: 92%;
+  filter: drop-shadow(0 0 16px rgba(255, 215, 90, 0.6));
+}
+.podiumLabel {
+  position: relative;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #f5f5f5;
+  margin-top: -0.25rem;
+  z-index: 2;
+}
+.podiumSlot[data-rank='1'] .podiumLabel {
+  color: #ffd84a;
+}
+.podiumNum {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0.45rem 0.4rem 0.8rem;
+  margin-top: 0.3rem;
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #ffffff;
+  background: #6c7a8c;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25) inset;
+  z-index: 1;
+}
+.podiumSlot[data-rank='2'] .podiumNum {
+  border-radius: 0.5rem 0 0 0;
+}
+.podiumSlot[data-rank='3'] .podiumNum {
+  border-radius: 0 0.5rem 0 0;
+  background: #c7733b;
+}
+.podiumNum[data-rank='1'] {
+  padding: 0.6rem 0.4rem 1.3rem;
+  background: #e7b13e;
 }
 
 .burst {
@@ -448,7 +596,8 @@
   transition: top 0.35s ease-out;
 }
 .readout[data-phase='betting'] {
-  top: 68%;
+  top: auto;
+  bottom: 2%;
   right: 0;
   display: flex;
   flex-direction: column-reverse;
@@ -456,7 +605,7 @@
 }
 .readout[data-phase='flying'],
 .readout[data-phase='crashed'] {
-  top: 22%;
+  top: 33%;
   right: 0;
   display: flex;
   flex-direction: column-reverse;
@@ -619,8 +768,10 @@
   background: linear-gradient(180deg, #1f6b4c, #134733);
 }
 .hazard_wait {
-  background: linear-gradient(180deg, #1a2436, #0b1120);
-  box-shadow: inset 0 0 0 1px rgba(100, 130, 170, 0.25);
+  background:
+    url('/rocket-rush/fuel_bar.webp') center / 100% 100% no-repeat,
+    #0a1120;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 3px 8px rgba(0, 0, 0, 0.5);
 }
 .chips {
   display: grid;
@@ -1139,4 +1290,157 @@
   background: #8ec6d4;
   box-shadow: inset -0.25rem 0 0 #466a7a;
   vertical-align: -0.1rem;
+}
+
+/* While the rocket is in flight nothing to add to the bet: hide cans. */
+.panelRow[data-phase='flying'] .chips,
+.panelRow[data-phase='crashed'] .chips {
+  display: none;
+}
+
+/* ─── ALL button: Explosion point popup ──────────────────── */
+.explBackdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex;
+  z-index: 60;
+}
+.explSheet {
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 1rem 1rem calc(1.4rem + env(safe-area-inset-bottom));
+  background:
+    linear-gradient(180deg, rgba(14, 30, 56, 0.96), rgba(6, 14, 28, 0.98)),
+    #0a1628;
+  color: #e8f1ff;
+  font-size: 0.86rem;
+}
+.explHead {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem 0 1rem;
+}
+.explHead h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #e8f1ff;
+  letter-spacing: 0.02em;
+}
+.explBackBtn {
+  position: absolute;
+  left: 0;
+  top: 0.1rem;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #e8f1ff;
+  font-size: 1.5rem;
+  line-height: 1;
+  padding: 0.2rem 0.5rem;
+  cursor: pointer;
+}
+.explGridWrap {
+  padding: 0.6rem 0 0.4rem;
+}
+.explGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.explRow {
+  display: grid;
+  grid-template-columns: 2.2rem repeat(10, 1fr);
+  gap: 0.25rem;
+  align-items: center;
+}
+.explRowLabel {
+  color: rgba(170, 220, 255, 0.75);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.explPill {
+  position: relative;
+  padding: 0.22rem 0.1rem;
+  border-radius: 999px;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: #04070c;
+  box-shadow: inset 0 0 0 1.2px currentColor;
+  min-width: 0;
+}
+.explPillEmpty {
+  color: rgba(120, 150, 180, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(120, 150, 180, 0.3);
+}
+.pillCyan {
+  color: #5fd0f0;
+}
+.pillGreen {
+  color: #6fd896;
+}
+.pillPurple {
+  color: #c084f5;
+}
+.pillOrange {
+  color: #f0a93c;
+}
+.explColLabels {
+  display: grid;
+  grid-template-columns: 2.2rem repeat(10, 1fr);
+  gap: 0.25rem;
+  margin-top: 0.1rem;
+}
+.explColLabel {
+  text-align: center;
+  color: rgba(170, 220, 255, 0.75);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.explStatsTitle {
+  margin: 1.4rem 0 0.6rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: rgba(210, 228, 255, 0.85);
+}
+.explStatsWrap {
+  border-radius: 0.6rem;
+  background: rgba(20, 38, 66, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(100, 150, 200, 0.18);
+  padding: 0.2rem 0.4rem;
+}
+.explStats {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.explStats th,
+.explStats td {
+  padding: 0.55rem 0.3rem;
+  text-align: center;
+  border-bottom: 1px solid rgba(100, 150, 200, 0.12);
+}
+.explStats tbody tr:last-child td {
+  border-bottom: 0;
+}
+.explStats th {
+  color: rgba(170, 220, 255, 0.7);
+  font-weight: 600;
+  font-size: 0.72rem;
+}
+.explStats td:first-child,
+.explStats th:first-child {
+  text-align: left;
+  color: rgba(210, 228, 255, 0.85);
+  padding-left: 0.6rem;
 }
