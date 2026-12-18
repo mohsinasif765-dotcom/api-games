@@ -344,6 +344,8 @@ BEGIN
     SELECT gc.id AS game_id, gc.tenant_id, gc.meta
     FROM game_configs gc
     WHERE gc.status = 'active'
+      -- Crash games run in tick_crash_rounds() (db/crash-game.sql).
+      AND COALESCE(gc.meta->>'kind', '') <> 'crash'
   LOOP
     IF NOT EXISTS (
       SELECT 1 FROM game_rounds gr
@@ -377,6 +379,7 @@ BEGIN
     JOIN game_configs gc ON gc.id = gr.game_id
     LEFT JOIN tenants t ON t.id = COALESCE(gc.tenant_id, gr.tenant_id)
     WHERE gr.status = 'betting'
+      AND COALESCE(gc.meta->>'kind', '') <> 'crash'
       AND gr.betting_ends_at IS NOT NULL
       AND gr.betting_ends_at <= now()
     FOR UPDATE OF gr SKIP LOCKED
@@ -410,6 +413,7 @@ BEGIN
     FROM game_rounds gr
     JOIN game_configs gc ON gc.id = gr.game_id
     WHERE gr.status = 'spinning'
+      AND COALESCE(gc.meta->>'kind', '') <> 'crash'
       AND (
         (gr.spinning_ends_at IS NOT NULL AND gr.spinning_ends_at <= now())
         OR (gr.round_ends_at IS NOT NULL AND gr.round_ends_at <= now())
@@ -599,7 +603,7 @@ BEGIN
   IF NOT pg_try_advisory_xact_lock(hashtext('api_games.tick_game_rounds')) THEN
     RETURN -1;
   END IF;
-  RETURN public.tick_game_rounds();
+  RETURN public.tick_game_rounds() + public.tick_crash_rounds();
 END;
 $$;
 

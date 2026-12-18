@@ -209,6 +209,8 @@ export async function placeGameBet(params: {
   option: string;
   amount: number;
   roundId?: string;
+  /** Crash games: automatic cash out at this multiplier. */
+  autoCashout?: number | null;
 }) {
   return gameApiFetch<{
     bet_id: string;
@@ -223,10 +225,26 @@ export async function placeGameBet(params: {
       option: params.option,
       amount: params.amount,
       round_id: params.roundId,
+      ...(params.autoCashout ? { auto_cashout: params.autoCashout } : {}),
     },
     // Money write: give slow networks room so we don't roll back a bet the
     // server actually accepted.
     timeoutMs: 15000,
+  });
+}
+
+/** Crash games: cash out all open bets in the flying round. */
+export async function crashCashOut(slug: string, roundId: string, option?: string) {
+  return gameApiFetch<{
+    round_id: string;
+    multiplier: number;
+    payout: number;
+    bets: number;
+    balance: number;
+  }>(`/games/${encodeURIComponent(slug)}/cashout`, {
+    method: 'POST',
+    body: { round_id: roundId, ...(option ? { option } : {}) },
+    timeoutMs: 8000,
   });
 }
 
