@@ -571,13 +571,11 @@ export default function RocketRushPage() {
       const wantLaunch = launchT >= 0 ? '1' : '0';
       if (stage.dataset.launch !== wantLaunch) stage.dataset.launch = wantLaunch;
 
-      // Rocket tilt comes from the multiplier, not the curve tangent — tangent
-      // swings when the plot zooms, which looked jittery. Range: -22° (upright
-      // on the pad) to -44° (strong forward lean at m≥5).
-      const tiltFor = (mm: number) => {
-        const p = Math.min(1, Math.max(0, (mm - 1) / 4));
-        return -ART_TILT_DEG - p * 22;
-      };
+      // Rocket noses along the bezier tangent at its current position so it
+      // faces where it's actually heading. The display is low-pass filtered
+      // (see easeTilt) so zoom caps or phase hand-offs don't snap it.
+      const bezierTangentDeg = (dx: number, dy: number) =>
+        (Math.atan2(dx, -dy) * 180) / Math.PI - ART_TILT_DEG;
 
       if (launchT >= 0) {
         const k = launchT / LAUNCH_SEC; // 0 → 1
@@ -627,14 +625,16 @@ export default function RocketRushPage() {
       // so the arrival is visible instead of a pop-in. Quadratic bezier
       // through the curve's natural origin so the path bends smoothly and
       // joins the main flight curve tangent without a visible kink.
-      const REENTRY_SEC = 0.6;
+      const REENTRY_SEC = 1.4;
       if (
         (ph === 'flying' || ph === 'crashed') &&
         launchElapsed >= LAUNCH_SEC &&
         launchElapsed < LAUNCH_SEC + REENTRY_SEC
       ) {
         const k = (launchElapsed - LAUNCH_SEC) / REENTRY_SEC;
-        const u = 1 - (1 - k) * (1 - k); // ease-out
+        // Ease-in-out cubic: slow start, smooth middle, gentle landing on
+        // the curve — so the arrival isn't a dash to full height.
+        const u = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
         const curveT = launchElapsed;
         const curveM = Math.min(Math.exp(GROWTH * curveT), m);
         const tipX = px(curveT);
@@ -677,7 +677,10 @@ export default function RocketRushPage() {
         if (rocketRef.current) {
           rocketRef.current.dataset.state = 'fly';
           rocketRef.current.style.opacity = '1';
-          const tilt = easeTilt(tiltFor(curveM));
+          // Tangent of the re-entry bezier at u: derivative of the quadratic.
+          const tgx = 2 * mu * (ctrlX - startX) + 2 * u * (tipX - ctrlX);
+          const tgy = 2 * mu * (ctrlY - startY) + 2 * u * (tipY - ctrlY);
+          const tilt = easeTilt(bezierTangentDeg(tgx, tgy));
           rocketRef.current.style.transform = `translate(${rx - 52}px, ${ry - 74}px) rotate(${tilt}deg)`;
         }
         if (burstRef.current) burstRef.current.dataset.on = '0';
@@ -722,12 +725,14 @@ export default function RocketRushPage() {
         ctx.setLineDash([]);
       }
 
-      // Rocket at the tip. Tilt eases toward tiltFor(m), same formula as
-      // re-entry, so the hand-off is continuous and the nose never snaps.
+      // Rocket at the tip. Nose faces the main-flight bezier's tangent at
+      // u=1: derivative = 2·(tip − ctrl). Low-pass filtered via easeTilt so
+      // it never snaps at the re-entry hand-off or when the plot zoom caps.
       if (rocketRef.current) {
         rocketRef.current.dataset.state = ph === 'crashed' ? 'gone' : 'fly';
         rocketRef.current.style.opacity = ph === 'crashed' ? '0' : '1';
-        const tilt = easeTilt(tiltFor(m));
+        const cpX = originX + (tipX - originX) * 0.55;
+        const tilt = easeTilt(bezierTangentDeg(2 * (tipX - cpX), 2 * (tipY - originY)));
         rocketRef.current.style.transform = `translate(${tipX - 52}px, ${tipY - 74}px) rotate(${tilt}deg)`;
       }
       if (burstRef.current) {
