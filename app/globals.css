@@ -121,3 +121,43 @@ body {
   animation: pulse-glow 2s ease-in-out infinite;
 }
 
+/* Aviator (own page only — tokens do not restyle other games) */
+:root {
+  --panel-bg: #101113;
+  --panel-secondary: #25262b;
+  --aviator-red: #d90429;
+  --aviator-green: #28a909;
+  --multiplier-blue: #3498db;
+  --multiplier-purple: #913dff;
+}
+
+@theme inline {
+  --color-panel: var(--panel-bg);
+  --color-panel-secondary: var(--panel-secondary);
+  --color-aviator-red: var(--aviator-red);
+  --color-aviator-green: var(--aviator-green);
+  --color-multiplier-blue: var(--multiplier-blue);
+  --color-multiplier-purple: var(--multiplier-purple);
+}
+
+.bg-aviator-gradient {
+  background: radial-gradient(circle at center, #1b1c20 0%, #000000 100%);
+}
+
+.bet-button-shadow {
+  box-shadow: 0 4px 0 #196e05;
+}
+
+.bet-button-shadow:active {
+  box-shadow: none;
+  transform: translateY(2px);
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
