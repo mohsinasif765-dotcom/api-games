@@ -188,7 +188,7 @@ const BettingPanel: React.FC<BettingPanelProps> = ({
   const waitingForRound = hasOpenBet && gameStatus === 'waiting';
 
   return (
-    <div className="bg-panel p-1.5 sm:p-2 pt-1 sm:pt-1.5 rounded-xl sm:rounded-2xl flex flex-col items-center justify-start gap-1 sm:gap-1.5 border border-white/5 relative min-h-[110px] sm:min-h-[140px] h-full w-full">
+    <div className="bg-panel p-1 sm:p-2 pt-0.5 sm:pt-1.5 [@media(max-height:500px)]:p-0.5 [@media(max-height:500px)]:pt-0.5 rounded-xl sm:rounded-2xl flex flex-col items-center justify-start gap-0.5 sm:gap-1.5 [@media(max-height:500px)]:gap-0 border border-white/5 relative min-h-[88px] sm:min-h-[140px] [@media(max-height:500px)]:min-h-[62px] h-full w-full">
       <div className="absolute top-2 right-2 flex gap-2">
         {showAdd && onAdd && (
           <button
@@ -212,12 +212,12 @@ const BettingPanel: React.FC<BettingPanelProps> = ({
         )}
       </div>
 
-      <div className="flex bg-black/40 rounded-full p-0.5 w-full max-w-[140px] mb-1">
+      <div className="flex bg-black/40 rounded-full p-0.5 w-full max-w-[128px] sm:max-w-[140px] mb-0.5 sm:mb-1 [@media(max-height:500px)]:hidden">
         <button
           type="button"
           onClick={() => setIsAuto(false)}
           className={clsx(
-            'flex-1 py-1 text-[11px] font-bold rounded-full transition-all',
+            'flex-1 py-0.5 sm:py-1 text-[10px] sm:text-[11px] font-bold rounded-full transition-all',
             !isAuto ? 'bg-zinc-700 text-white' : 'text-zinc-500 hover:text-zinc-300',
           )}
         >
@@ -227,7 +227,7 @@ const BettingPanel: React.FC<BettingPanelProps> = ({
           type="button"
           onClick={() => setIsAuto(true)}
           className={clsx(
-            'flex-1 py-1 text-[11px] font-bold rounded-full transition-all',
+            'flex-1 py-0.5 sm:py-1 text-[10px] sm:text-[11px] font-bold rounded-full transition-all',
             isAuto ? 'bg-zinc-700 text-white' : 'text-zinc-500 hover:text-zinc-300',
           )}
         >
@@ -235,9 +235,9 @@ const BettingPanel: React.FC<BettingPanelProps> = ({
         </button>
       </div>
 
-      <div className="w-full max-w-[400px] px-2 flex flex-col gap-3">
-        <div className="flex gap-3 items-center w-full">
-          <div className="flex flex-col gap-1.5 flex-1">
+      <div className="w-full max-w-[400px] px-1 sm:px-2 flex flex-col gap-1.5 sm:gap-3">
+        <div className="flex gap-1.5 sm:gap-3 items-center w-full">
+          <div className="flex flex-col gap-1 sm:gap-1.5 flex-1">
             <div className="flex items-center justify-between bg-[#101113] rounded-full px-2 py-0.5 border border-white/5">
               <button
                 type="button"
@@ -258,14 +258,14 @@ const BettingPanel: React.FC<BettingPanelProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1">
+            <div className="grid grid-cols-2 [@media(max-height:500px)]:grid-cols-4 gap-0.5 sm:gap-1">
               {QUICK_AMOUNTS.map((val) => (
                 <button
                   key={val}
                   type="button"
                   disabled={hasOpenBet}
                   onClick={() => setAmount(val)}
-                  className="bg-[#101113] hover:bg-zinc-800/50 text-white text-[10px] font-black py-1.5 rounded-xl border border-white/5 transition-colors disabled:opacity-50"
+                  className="bg-[#101113] hover:bg-zinc-800/50 text-white text-[10px] [@media(max-height:500px)]:text-[9px] font-black py-1 sm:py-1.5 [@media(max-height:500px)]:py-0.5 rounded-lg sm:rounded-xl border border-white/5 transition-colors disabled:opacity-50"
                 >
                   {val}
                 </button>
@@ -278,7 +278,7 @@ const BettingPanel: React.FC<BettingPanelProps> = ({
               type="button"
               onClick={() => void handleCashOut()}
               disabled={loading}
-              className="flex-[1.8] h-[80px] sm:h-[75px] bg-[#d9a404] hover:bg-[#c29204] rounded-xl flex flex-col items-center justify-center gap-0.5 shadow-[0_4px_0px_#8b6500] transition-all group active:translate-y-[2px] active:shadow-none"
+              className="flex-[1.8] h-[62px] sm:h-[75px] [@media(max-height:500px)]:h-[44px] bg-[#d9a404] hover:bg-[#c29204] rounded-xl flex flex-col items-center justify-center gap-0.5 shadow-[0_4px_0px_#8b6500] transition-all group active:translate-y-[2px] active:shadow-none"
             >
               <span className="text-white text-[11px] sm:text-[13px] font-black uppercase tracking-tight">
                 CASHOUT
@@ -291,7 +291,7 @@ const BettingPanel: React.FC<BettingPanelProps> = ({
             <button
               type="button"
               disabled
-              className="flex-[1.8] h-[80px] sm:h-[75px] rounded-xl flex flex-col items-center justify-center gap-0.5 bg-zinc-700 opacity-60 cursor-not-allowed"
+              className="flex-[1.8] h-[62px] sm:h-[75px] [@media(max-height:500px)]:h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 bg-zinc-700 opacity-60 cursor-not-allowed"
             >
               <span className="text-white text-base sm:text-xl font-black uppercase tracking-tight leading-none mb-0.5">
                 WAITING
@@ -304,7 +304,7 @@ const BettingPanel: React.FC<BettingPanelProps> = ({
             <button
               type="button"
               disabled
-              className="flex-[1.8] h-[80px] sm:h-[75px] rounded-xl flex flex-col items-center justify-center gap-0.5 bg-aviator-green/80"
+              className="flex-[1.8] h-[62px] sm:h-[75px] [@media(max-height:500px)]:h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 bg-aviator-green/80"
             >
               <span className="text-white text-[11px] font-black uppercase">WON</span>
               <span className="text-white font-bold text-sm">
@@ -317,7 +317,7 @@ const BettingPanel: React.FC<BettingPanelProps> = ({
               onClick={() => void handlePlaceBet()}
               disabled={!canBet || loading}
               className={clsx(
-                'flex-[1.8] h-[80px] sm:h-[75px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all group active:translate-y-[2px] active:shadow-none',
+                'flex-[1.8] h-[62px] sm:h-[75px] [@media(max-height:500px)]:h-[44px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all group active:translate-y-[2px] active:shadow-none',
                 'bg-aviator-green bet-button-shadow hover:bg-[#2fb34a]',
                 (!canBet || loading) && 'opacity-50 cursor-not-allowed',
               )}

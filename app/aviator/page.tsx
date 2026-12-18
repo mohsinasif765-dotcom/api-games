@@ -129,8 +129,8 @@ export default function AviatorPage() {
 
               <HistoryBar history={engine.history} />
 
-              <div className="flex-1 min-h-0 flex flex-col overflow-y-auto p-0.5 gap-1.5">
-                <div className="min-h-[280px] flex-[3] w-full">
+              <div className="flex-1 min-h-0 flex flex-col p-0.5 gap-1.5">
+                <div className="flex-1 min-h-0 w-full">
                   <GameArea
                     multiplier={engine.multiplier}
                     isCrashed={isCrashed}
@@ -175,7 +175,10 @@ export default function AviatorPage() {
                   )}
                 </div>
 
-                <div className="lg:hidden min-h-[160px] flex-shrink-0">
+                {/* Stats strip only when there's real room — on a short
+                    half-screen WebView it'd push the bet panel off-screen.
+                    Desktop (lg) already shows it in the left aside. */}
+                <div className="hidden flex-shrink-0 min-h-[160px] [@media(min-height:720px)_and_(max-width:1023px)]:block">
                   <StatsArea history={engine.history} />
                 </div>
               </div>

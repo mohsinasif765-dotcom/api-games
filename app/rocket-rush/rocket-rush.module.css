@@ -4,6 +4,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  container-type: inline-size;
   color: #e8f1ff;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   background:
@@ -21,8 +22,8 @@
 .top {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.6rem 1.1rem 0.3rem;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.3rem;
 }
 .topLeft {
   flex: 1;
@@ -38,9 +39,9 @@
   background: none;
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.45rem;
   color: #f0d154;
-  font-size: 1.2rem;
+  font-size: clamp(0.85rem, 3.4cqw, 1.2rem);
   font-weight: 700;
   letter-spacing: 0.03em;
   white-space: nowrap;
@@ -88,9 +89,9 @@
 .balance {
   display: flex;
   align-items: center;
-  min-width: 6.2rem;
+  min-width: clamp(5rem, 22cqw, 6.2rem);
   height: 1.8rem;
-  padding-left: 1.6rem;
+  padding-left: 1.1rem;
   padding-right: 0.2rem;
   border-radius: 999px;
   background: #0b141f;
@@ -133,14 +134,14 @@
   border: 0;
   padding: 0;
   background: none;
-  width: 2.1rem;
-  height: 2.1rem;
+  width: clamp(1.7rem, 7cqw, 2.1rem);
+  height: clamp(1.7rem, 7cqw, 2.1rem);
   display: grid;
   place-items: center;
   flex-shrink: 0;
 }
 .iconBtn + .iconBtn {
-  margin-left: 0.35rem;
+  margin-left: 0.25rem;
 }
 .iconBtn img {
   width: 100%;
@@ -264,6 +265,7 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  container-type: size;
 }
 
 .stars {
@@ -287,8 +289,9 @@
   position: absolute;
   left: 50%;
   bottom: -46%;
-  width: 78%;
-  max-width: 24rem;
+  /* Cap by both stage width and height so the moon doesn't swallow a
+     short half-screen WebView. */
+  width: min(78cqw, 90cqh, 24rem);
   aspect-ratio: 1;
   transform: translateX(-50%);
   pointer-events: none;
@@ -308,8 +311,7 @@
   position: absolute;
   left: 50%;
   top: 20%;
-  width: 36%;
-  max-width: 11rem;
+  width: min(36cqw, 40cqh, 11rem);
   aspect-ratio: 1;
   transform: translateX(-50%);
   pointer-events: none;
@@ -420,9 +422,9 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 54%;
+  top: 62%;
   text-align: center;
-  font-size: 2.6rem;
+  font-size: clamp(1.3rem, 8cqmin, 2.6rem);
   font-weight: 800;
   color: #ffffff;
   letter-spacing: 0.02em;
@@ -636,7 +638,7 @@
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
 }
 .readoutMain {
-  font-size: clamp(3rem, 16vw, 4.6rem);
+  font-size: clamp(2rem, 14cqmin, 4.6rem);
   font-weight: 900;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -649,7 +651,7 @@
 }
 .readout[data-phase='betting'] .readoutMain,
 .readout[data-phase='flying'] .readoutMain {
-  font-size: clamp(2.4rem, 11vw, 3.4rem);
+  font-size: clamp(1.8rem, 11cqmin, 3.4rem);
   color: #f2b53a;
   font-style: italic;
   letter-spacing: 0.04em;
@@ -659,7 +661,7 @@
   color: #f2b53a;
 }
 .readout[data-phase='crashed'] .readoutMain {
-  font-size: clamp(2.4rem, 11vw, 3.4rem);
+  font-size: clamp(1.8rem, 11cqmin, 3.4rem);
   color: #ff6a5d;
   font-style: italic;
   letter-spacing: 0.04em;
