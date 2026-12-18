@@ -490,11 +490,19 @@ export default function RocketRushPage() {
       const y0 = H * 0.99;
       const gw = W * 0.78;
       const gh = H * 0.72;
-      // Rocket pad = top of the centre moon. .moonBlock is at top ~22%
-      // with the moon ~34% of stage width (see CSS). Rocket's bottom sits
-      // at the moon's top edge.
+      // Rocket pad = top edge of the moon horizon. Moon width matches the
+      // CSS clamp(12rem, 80cqmin, 20rem) and shows exactly its top half
+      // (translateY(50%)), so the moon's visible cap is moonW/2 tall and
+      // its top edge sits at (H - moonW/2). Put the rocket's bottom 12 px
+      // into the curve so it reads as perched on the border on every stage.
       const padX = W * 0.5;
-      const padY = H * 0.94;
+      // Match CSS clamp(10rem, 80cqmin, 20rem). On a short stage moonW
+      // shrinks with the smaller dimension so the top half still fits.
+      const moonW = Math.min(Math.max(160, Math.min(W, H) * 0.8), 320);
+      // Rocket bottom sits 12 px into the moon's top edge. Clamp to keep
+      // the rocket wholly on the stage (138 px tall, drawn from top).
+      const padYIdeal = H - moonW * 0.5 + 12;
+      const padY = Math.max(145, Math.min(H * 0.94, padYIdeal));
 
       let t = 0;
       let m = 1;

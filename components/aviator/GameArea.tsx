@@ -31,6 +31,11 @@ const GameArea: React.FC<GameAreaProps> = ({
   const multiplierTextRef = useRef<HTMLDivElement>(null);
   const currentMultiplierRef = useRef(1.0);
   const [lottieData, setLottieData] = useState<object | null>(null);
+  // Trail-tip offsets from the plane's bottom-left corner, in % of the
+  // container. Updated whenever the plane or container resizes, so the
+  // trail always ends at the plane's tail — not drifting ahead/behind when
+  // the game area is a different size.
+  const trailOffsetRef = useRef({ x: 15.5, y: 9.5 });
 
   useEffect(() => {
     let cancelled = false;
@@ -48,6 +53,36 @@ const GameArea: React.FC<GameAreaProps> = ({
   useEffect(() => {
     targetMultiplierRef.current = multiplier;
   }, [multiplier]);
+
+  // Keep trailOffsetRef in step with the plane's rendered size. The plane is
+  // sized as min(42cqmin, 280px), so it scales continuously with the game
+  // area; a static %-based offset drifts when the container is resized.
+  // tailAnchor says where the trail meets the plane (fraction of its box).
+  useEffect(() => {
+    const plane = planeRef.current;
+    const container = containerRef.current;
+    if (!plane || !container) return;
+    const tailAnchorX = 0.33; // 33% in from plane's left edge
+    const tailAnchorFromTop = 0.78; // 78% down from plane's top edge
+    // (plane art's visual tail sits well below centre — not the geometric
+    // middle — so the trail tip has to land near the bottom of its box)
+    const update = () => {
+      const pr = plane.getBoundingClientRect();
+      const cr = container.getBoundingClientRect();
+      if (cr.width <= 0 || cr.height <= 0) return;
+      const wPct = (pr.width / cr.width) * 100;
+      const hPct = (pr.height / cr.height) * 100;
+      trailOffsetRef.current = {
+        x: wPct * tailAnchorX,
+        y: hPct * (1 - tailAnchorFromTop),
+      };
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(plane);
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, [lottieData]);
 
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
   const baseLeft = -5;
@@ -117,9 +152,7 @@ const GameArea: React.FC<GameAreaProps> = ({
       }
 
       if (pathRef.current && fillPathRef.current) {
-        const mobile = window.innerWidth < 640;
-        const offsetX = mobile ? 15.5 : 10.8;
-        const offsetY = mobile ? 9.5 : 14.6;
+        const { x: offsetX, y: offsetY } = trailOffsetRef.current;
         const trailX = currentXRef.current + offsetX;
         const trailY = 100 - (currentYRef.current + offsetY);
         const qX = trailX * 0.5;
