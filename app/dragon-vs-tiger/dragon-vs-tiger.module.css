@@ -320,6 +320,22 @@
 .areaDragonBg { background-image: url('/dragon-vs-tiger/Dragon_Area.webp'); }
 .areaTieBg { background-image: url('/dragon-vs-tiger/Tie_Area.webp'); }
 .areaTigerBg { background-image: url('/dragon-vs-tiger/Tiger_Area.webp'); }
+
+/* Faint silhouette of the beast behind the chips, like the reference. */
+.areaDragonBg::before,
+.areaTigerBg::before {
+  content: '';
+  position: absolute;
+  inset: 16% 8% 18% 8%;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  opacity: 0.32;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
+}
+.areaDragonBg::before { background-image: url('/dragon-vs-tiger/Dragon.webp'); }
+.areaTigerBg::before { background-image: url('/dragon-vs-tiger/Tiger.webp'); }
 .area:disabled {
   cursor: default;
 }
@@ -346,6 +362,7 @@
   align-items: center;
   gap: 0.2rem;
   pointer-events: none;
+  z-index: 2;
 }
 .areaChip {
   width: clamp(1.5rem, 6cqw, 2rem);
