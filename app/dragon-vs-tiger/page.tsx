@@ -424,7 +424,10 @@ export default function DragonVsTigerPage() {
       {/* ─── Arena ─── */}
       <section className={styles.arena}>
         <div className={styles.cardCol}>
-          <div className={styles.cardWrap} aria-label="Dragon card">
+          <div
+            className={`${styles.cardWrap} ${phase !== 'betting' && phase !== 'loading' ? styles.cardWrapDealt : ''}`}
+            aria-label="Dragon card"
+          >
             <div className={`${styles.cardInner} ${cards ? styles.cardFlip : ''}`}>
               <div className={`${styles.cardFace} ${styles.cardBackRed}`} aria-hidden />
               <div className={`${styles.cardFace} ${styles.cardFront} ${styles.cardFrontRed}`}>
@@ -447,7 +450,10 @@ export default function DragonVsTigerPage() {
           <div className={styles.vsWrap} aria-label="VS" />
         </div>
         <div className={styles.cardCol}>
-          <div className={styles.cardWrap} aria-label="Tiger card">
+          <div
+            className={`${styles.cardWrap} ${phase !== 'betting' && phase !== 'loading' ? styles.cardWrapDealt : ''}`}
+            aria-label="Tiger card"
+          >
             <div className={`${styles.cardInner} ${cards ? styles.cardFlip : ''}`}>
               <div className={`${styles.cardFace} ${styles.cardBackBlue}`} aria-hidden />
               <div className={`${styles.cardFace} ${styles.cardFront} ${styles.cardFrontBlue}`}>

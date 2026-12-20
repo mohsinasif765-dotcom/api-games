@@ -112,6 +112,15 @@
   aspect-ratio: 240 / 340;
   perspective: 900px;
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
+  transform-origin: center top;
+  transition: transform 0.65s cubic-bezier(0.3, 0, 0.2, 1);
+  will-change: transform;
+}
+/* Dealt-out position: slide down over the bet areas and scale up. */
+.cardWrapDealt {
+  transform: translateY(20cqh) scale(1.85);
+  z-index: 25;
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.75));
 }
 .cardInner {
   position: absolute;
