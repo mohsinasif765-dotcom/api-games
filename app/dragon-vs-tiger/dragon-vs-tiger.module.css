@@ -1,0 +1,462 @@
+/* ─── root ────────────────────────────────────────────── */
+.root {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: 100vw;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  container-type: size;
+  color: #f5e9c3;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background:
+    url('/dragon-vs-tiger/Background.webp') center / cover no-repeat,
+    #280306;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* ─── top bar ─────────────────────────────────────────── */
+.top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.3rem;
+  padding: 0.5rem 0.5rem 0.25rem;
+  z-index: 3;
+  min-width: 0;
+}
+.iconBtn {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  width: clamp(1.7rem, 7cqw, 2.2rem);
+  height: clamp(1.7rem, 7cqw, 2.2rem);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.iconBtn img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.iconBtn:active {
+  transform: scale(0.92);
+}
+.top5 {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: clamp(8rem, 40cqw, 14rem);
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+}
+.top5 img {
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  margin-top: -0.3rem;
+}
+
+/* ─── wallet row ──────────────────────────────────────── */
+.walletRow {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 0.75rem 0.25rem;
+  z-index: 3;
+}
+.wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.8rem 0.3rem 0.4rem;
+  background: url('/dragon-vs-tiger/Wallet.webp') center / 100% 100% no-repeat;
+  min-width: clamp(6rem, 24cqw, 8rem);
+  color: #fff8da;
+  font-weight: 800;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+/* ─── arena ───────────────────────────────────────────── */
+.arena {
+  position: relative;
+  padding: 0.25rem 0.5rem 0.4rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  align-items: end;
+  gap: 0;
+  min-height: clamp(9rem, 28cqh, 14rem);
+  z-index: 2;
+  min-width: 0;
+}
+.cardCol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-self: center;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.cardWrap {
+  position: relative;
+  width: clamp(4.5rem, 20cqw, 6.5rem);
+  max-width: 100%;
+  aspect-ratio: 240 / 340;
+  perspective: 900px;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
+}
+.cardInner {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 0.7s cubic-bezier(0.45, 0, 0.2, 1);
+}
+.cardFlip {
+  transform: rotateY(180deg);
+}
+.cardFace {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  display: grid;
+  place-items: center;
+  border-radius: 8%;
+}
+.cardBackRed { background-image: url('/dragon-vs-tiger/Card_Red.webp'); }
+.cardBackBlue { background-image: url('/dragon-vs-tiger/Card_Blue.webp'); }
+.cardFront {
+  transform: rotateY(180deg);
+  background: linear-gradient(180deg, #fff7df 0%, #ffe5ab 100%);
+  box-shadow:
+    inset 0 0 0 2px #b78327,
+    inset 0 0 0 4px #fff7df,
+    0 2px 6px rgba(0, 0, 0, 0.3);
+}
+.cardFrontRed {
+  box-shadow:
+    inset 0 0 0 2px #b78327,
+    inset 0 0 0 4px #fff7df,
+    0 0 16px rgba(230, 90, 50, 0.6);
+}
+.cardFrontBlue {
+  box-shadow:
+    inset 0 0 0 2px #b78327,
+    inset 0 0 0 4px #fff7df,
+    0 0 16px rgba(60, 120, 220, 0.6);
+}
+.cardRank {
+  font-size: clamp(1.8rem, 8cqw, 3rem);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+}
+.cardRankRed { color: #a0121a; }
+.cardRankBlue { color: #0a3a86; }
+.tray {
+  width: 110%;
+  max-width: 110%;
+  aspect-ratio: 300 / 60;
+  margin-top: -0.15rem;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  flex-shrink: 0;
+}
+.trayRed { background-image: url('/dragon-vs-tiger/Dragon_Tray.webp'); }
+.trayBlue { background-image: url('/dragon-vs-tiger/Tiger_Tray.webp'); }
+.vsCol {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: 1rem;
+  width: clamp(3.5rem, 15cqw, 5.5rem);
+}
+.vsWrap {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 1;
+  background-image:
+    url('/dragon-vs-tiger/VS.webp'),
+    url('/dragon-vs-tiger/Lightning.webp');
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  background-size: 100% 100%, 160% 140%;
+  filter: drop-shadow(0 0 10px rgba(255, 180, 80, 0.55));
+}
+.countdown {
+  position: absolute;
+  top: -0.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(10, 5, 5, 0.75);
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 110, 0.5);
+  font-size: clamp(0.65rem, 2.6cqw, 0.85rem);
+  font-weight: 800;
+  color: #ffdd77;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  z-index: 4;
+}
+
+/* ─── bet areas ───────────────────────────────────────── */
+.areas {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.25rem 0.4rem 0.25rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.35rem;
+  align-items: stretch;
+  overflow: hidden;
+  z-index: 2;
+  box-sizing: border-box;
+}
+.area {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  cursor: pointer;
+  transition: transform 0.12s, filter 0.2s;
+}
+.area:disabled {
+  cursor: default;
+}
+.areaDragonBg { background-image: url('/dragon-vs-tiger/Dragon_Area.webp'); }
+.areaTieBg { background-image: url('/dragon-vs-tiger/Tie_Area.webp'); }
+.areaTigerBg { background-image: url('/dragon-vs-tiger/Tiger_Area.webp'); }
+.area:disabled {
+  cursor: default;
+}
+.area:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.areaWin {
+  filter: brightness(1.2) drop-shadow(0 0 16px rgba(255, 220, 110, 0.75));
+  animation: winPulse 1.4s ease-in-out infinite;
+}
+@keyframes winPulse {
+  50% { filter: brightness(1.35) drop-shadow(0 0 22px rgba(255, 220, 110, 0.9)); }
+}
+.areaDim {
+  filter: brightness(0.55) saturate(0.7);
+}
+.areaChipStack {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  pointer-events: none;
+}
+.areaChip {
+  width: clamp(1.5rem, 6cqw, 2rem);
+  height: auto;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+}
+.areaMe {
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(10, 5, 5, 0.75);
+  color: #ffe9a8;
+  font-size: clamp(0.6rem, 2.4cqw, 0.75rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ─── outcome banner ──────────────────────────────────── */
+.outcome {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  transform: translate(-50%, -50%);
+  padding: 0.6rem 1.4rem;
+  border-radius: 1rem;
+  background: rgba(10, 5, 5, 0.9);
+  box-shadow: 0 0 0 2px #ffdc7a, 0 0 40px rgba(255, 210, 110, 0.4);
+  font-size: clamp(1.1rem, 5cqw, 1.6rem);
+  font-weight: 900;
+  color: #ffdd77;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  z-index: 10;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.outcomeDragon {
+  color: #ff9a6a;
+  box-shadow: 0 0 0 2px #e65c2c, 0 0 40px rgba(255, 110, 60, 0.5);
+}
+.outcomeTiger {
+  color: #7fb6ff;
+  box-shadow: 0 0 0 2px #3a6fc4, 0 0 40px rgba(90, 150, 255, 0.5);
+}
+.outcomeTie {
+  color: #ffdc7a;
+}
+
+/* ─── footer / chip tray ──────────────────────────────── */
+.footer {
+  position: relative;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.55rem 0.45rem 0.3rem;
+  min-width: 0;
+  background:
+    linear-gradient(180deg, rgba(90, 20, 20, 0.95), rgba(55, 10, 10, 0.98));
+  box-shadow: inset 0 1px 0 rgba(255, 200, 120, 0.25);
+  z-index: 4;
+}
+.starBtn {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  width: clamp(2rem, 8cqw, 2.5rem);
+  height: clamp(2rem, 8cqw, 2.5rem);
+  display: grid;
+  place-items: center;
+}
+.starBtn img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.chips {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(0.1rem, 1.2cqw, 0.5rem);
+  min-width: 0;
+}
+.chip {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  width: clamp(2rem, 9cqw, 3rem);
+  height: clamp(2rem, 9cqw, 3rem);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  transition: transform 0.14s, filter 0.14s;
+}
+.chip img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.chip:disabled {
+  filter: grayscale(0.6) brightness(0.65);
+}
+.chipSelected {
+  transform: translateY(-4px) scale(1.07);
+  filter: drop-shadow(0 4px 8px rgba(255, 210, 120, 0.55));
+}
+.chip:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.repeatBtn {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  width: clamp(3.6rem, 16cqw, 5.4rem);
+  height: clamp(2rem, 9cqw, 2.6rem);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.repeatBtn img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.repeatBtn:disabled {
+  filter: grayscale(0.6) brightness(0.65);
+}
+.repeatBtn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.steps {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0.35rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
+  background: rgba(45, 8, 8, 0.95);
+  text-align: center;
+  color: #f5c268;
+  font-size: clamp(0.7rem, 2.6cqw, 0.85rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  z-index: 4;
+}
+
+/* ─── offline dot ─────────────────────────────────────── */
+.offlineDot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #ff5a5a;
+  box-shadow: 0 0 6px rgba(255, 90, 90, 0.8);
+  margin-right: 0.4rem;
+  align-self: center;
+  animation: offlinePulse 1.4s ease-in-out infinite;
+}
+@keyframes offlinePulse {
+  50% { opacity: 0.45; }
+}
+
+/* ─── toast ───────────────────────────────────────────── */
+.toast {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  transform: translateX(-50%);
+  padding: 0.6rem 1rem;
+  border-radius: 0.8rem;
+  background: rgba(5, 2, 2, 0.9);
+  color: #ffd77a;
+  font-weight: 700;
+  font-size: 0.9rem;
+  max-width: 85%;
+  text-align: center;
+  z-index: 40;
+}
