@@ -38,6 +38,10 @@ const AREA_BG_CLASS: Record<Side, string> = {
 
 /** Visual card rank, lowest to highest per the game rules (A < 2 < … < K). */
 const CARD_RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+/** Playing-card suits. Index 0,1 are red; 2,3 are black. */
+const CARD_SUITS = ['♥', '♦', '♠', '♣'] as const;
+type Suit = (typeof CARD_SUITS)[number];
+type Card = { rank: string; suit: Suit };
 
 type RoundRow = {
   id: string;
@@ -80,8 +84,63 @@ function snapToRound(s: GameLiveSnapshot): RoundRow | null {
  * Given a winner side, pick a card pair that matches it deterministically
  * from the round id, so every client animates the same reveal.
  */
-function cardsForRound(id: string, winner: Side): [string, string] {
-  // Simple hash → 0..12 for each card.
+/** Pip positions (col, row on a 3×7 grid centered on the card face). */
+const PIP_LAYOUTS: Record<string, Array<[number, number]>> = {
+  A: [[2, 4]],
+  '2': [[2, 2], [2, 6]],
+  '3': [[2, 2], [2, 4], [2, 6]],
+  '4': [[1, 2], [3, 2], [1, 6], [3, 6]],
+  '5': [[1, 2], [3, 2], [2, 4], [1, 6], [3, 6]],
+  '6': [[1, 2], [3, 2], [1, 4], [3, 4], [1, 6], [3, 6]],
+  '7': [[1, 2], [3, 2], [2, 3], [1, 4], [3, 4], [1, 6], [3, 6]],
+  '8': [[1, 2], [3, 2], [2, 3], [1, 4], [3, 4], [2, 5], [1, 6], [3, 6]],
+  '9': [[1, 2], [3, 2], [1, 3.5], [3, 3.5], [2, 4], [1, 4.5], [3, 4.5], [1, 6], [3, 6]],
+  '10': [
+    [1, 2], [3, 2], [2, 2.75], [1, 3.5], [3, 3.5],
+    [1, 4.5], [3, 4.5], [2, 5.25], [1, 6], [3, 6],
+  ],
+};
+
+function PlayingCardFace({ card }: { card: Card }) {
+  const isRed = card.suit === '♥' || card.suit === '♦';
+  const faceCls = `${styles.pcf} ${isRed ? styles.pcfRed : styles.pcfBlack}`;
+  const isCourt = card.rank === 'J' || card.rank === 'Q' || card.rank === 'K';
+  const pips = PIP_LAYOUTS[card.rank] ?? null;
+  return (
+    <div className={faceCls}>
+      <div className={`${styles.pcfCorner} ${styles.pcfCornerTL}`}>
+        <span className={styles.pcfCornerRank}>{card.rank}</span>
+        <span className={styles.pcfCornerSuit}>{card.suit}</span>
+      </div>
+      <div className={styles.pcfBody}>
+        {card.rank === 'A' ? (
+          <span className={styles.pcfBigSuit}>{card.suit}</span>
+        ) : isCourt ? (
+          <span className={styles.pcfCourt}>{card.rank}</span>
+        ) : pips ? (
+          <div className={styles.pcfPips}>
+            {pips.map(([col, row], i) => (
+              <span
+                key={i}
+                className={`${styles.pcfPip} ${row > 4 ? styles.pcfPipFlip : ''}`}
+                style={{ left: `${(col / 4) * 100}%`, top: `${(row / 8) * 100}%` }}
+              >
+                {card.suit}
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div className={`${styles.pcfCorner} ${styles.pcfCornerBR}`}>
+        <span className={styles.pcfCornerRank}>{card.rank}</span>
+        <span className={styles.pcfCornerSuit}>{card.suit}</span>
+      </div>
+    </div>
+  );
+}
+
+function cardsForRound(id: string, winner: Side): [Card, Card] {
+  // Simple FNV-ish hash fanned out into four bytes.
   let h = 2166136261 >>> 0;
   for (let i = 0; i < id.length; i++) {
     h ^= id.charCodeAt(i);
@@ -89,18 +148,22 @@ function cardsForRound(id: string, winner: Side): [string, string] {
   }
   const a = h & 0xff;
   const b = (h >> 8) & 0xff;
+  const sA = CARD_SUITS[(h >> 16) & 0x3];
+  const sB = CARD_SUITS[(h >> 24) & 0x3];
   if (winner === 'tie') {
     const r = a % 13;
-    return [CARD_RANKS[r], CARD_RANKS[r]];
+    return [
+      { rank: CARD_RANKS[r], suit: sA },
+      { rank: CARD_RANKS[r], suit: sB === sA ? CARD_SUITS[(h >> 20) & 0x3] : sB },
+    ];
   }
   let high = a % 13;
   let low = b % 13;
   if (high === low) low = (low + 1) % 13;
   if (low > high) [high, low] = [low, high];
-  // high is the winner's card.
-  return winner === 'dragon'
-    ? [CARD_RANKS[high], CARD_RANKS[low]]
-    : [CARD_RANKS[low], CARD_RANKS[high]];
+  const hi: Card = { rank: CARD_RANKS[high], suit: sA };
+  const lo: Card = { rank: CARD_RANKS[low], suit: sB };
+  return winner === 'dragon' ? [hi, lo] : [lo, hi];
 }
 
 export default function DragonVsTigerPage() {
@@ -365,11 +428,7 @@ export default function DragonVsTigerPage() {
             <div className={`${styles.cardInner} ${cards ? styles.cardFlip : ''}`}>
               <div className={`${styles.cardFace} ${styles.cardBackRed}`} aria-hidden />
               <div className={`${styles.cardFace} ${styles.cardFront} ${styles.cardFrontRed}`}>
-                {cards && (
-                  <span className={`${styles.cardRank} ${styles.cardRankRed}`}>
-                    {cards[0]}
-                  </span>
-                )}
+                {cards && <PlayingCardFace card={cards[0]} />}
               </div>
             </div>
           </div>
@@ -392,11 +451,7 @@ export default function DragonVsTigerPage() {
             <div className={`${styles.cardInner} ${cards ? styles.cardFlip : ''}`}>
               <div className={`${styles.cardFace} ${styles.cardBackBlue}`} aria-hidden />
               <div className={`${styles.cardFace} ${styles.cardFront} ${styles.cardFrontBlue}`}>
-                {cards && (
-                  <span className={`${styles.cardRank} ${styles.cardRankBlue}`}>
-                    {cards[1]}
-                  </span>
-                )}
+                {cards && <PlayingCardFace card={cards[1]} />}
               </div>
             </div>
           </div>

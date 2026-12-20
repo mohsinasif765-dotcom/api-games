@@ -156,16 +156,81 @@
     inset 0 0 0 4px #fff7df,
     0 0 16px rgba(60, 120, 220, 0.6);
 }
-.cardRank {
-  font-size: clamp(1.8rem, 8cqw, 3rem);
-  font-weight: 900;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+/* ─── real playing-card face (pcf) ────────────────────── */
+.pcf {
+  position: absolute;
+  inset: 6%;
+  border-radius: 8%;
+  background: #fff;
+  font-family: 'Georgia', 'Times New Roman', serif;
   line-height: 1;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+  overflow: hidden;
 }
-.cardRankRed { color: #a0121a; }
-.cardRankBlue { color: #0a3a86; }
+.pcfRed { color: #c9181f; }
+.pcfBlack { color: #1a1a1a; }
+
+.pcfCorner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+  font-weight: 700;
+}
+.pcfCornerTL {
+  top: 4%;
+  left: 6%;
+}
+.pcfCornerBR {
+  bottom: 4%;
+  right: 6%;
+  transform: rotate(180deg);
+}
+.pcfCornerRank {
+  font-size: clamp(0.65rem, 3.2cqw, 1rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.pcfCornerSuit {
+  font-size: clamp(0.55rem, 2.6cqw, 0.85rem);
+  margin-top: -0.05em;
+}
+
+.pcfBody {
+  position: absolute;
+  inset: 18% 20%;
+  display: grid;
+  place-items: center;
+}
+.pcfBigSuit {
+  font-size: clamp(1.8rem, 11cqw, 3rem);
+  line-height: 1;
+}
+.pcfCourt {
+  font-size: clamp(1.8rem, 10cqw, 2.8rem);
+  font-weight: 900;
+  font-family: 'Georgia', serif;
+  font-style: italic;
+  text-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.1),
+    0 0 6px currentColor;
+  letter-spacing: -0.03em;
+}
+
+.pcfPips {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.pcfPip {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: clamp(0.55rem, 3cqw, 0.9rem);
+  line-height: 1;
+}
+.pcfPipFlip {
+  transform: translate(-50%, -50%) rotate(180deg);
+}
 .tray {
   width: 110%;
   max-width: 110%;
