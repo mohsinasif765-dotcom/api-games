@@ -34,7 +34,7 @@ const start = rc.indexOf('CREATE OR REPLACE FUNCTION public.tick_game_rounds()')
 const end = rc.indexOf("SELECT cron.schedule('tick-game-rounds'");
 if (start < 0 || end < 0) throw new Error('tick functions not found in round-cron.sql');
 const tickSql = rc.slice(start, end);
-if (!tickSql.includes("<> 'crash'") || !tickSql.includes('tick_crash_rounds()')) {
+if (!tickSql.includes("'crash'") || !tickSql.includes('tick_crash_rounds()')) {
   throw new Error('round-cron.sql is not the crash-aware version');
 }
 

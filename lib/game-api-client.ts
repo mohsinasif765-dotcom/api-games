@@ -299,6 +299,13 @@ export async function fetchRevenueRank(slug: string, limit = 20) {
   );
 }
 
+/** Top winners today or this week, plus the caller's own place (rank null: no wins yet). */
+export async function fetchRevenueBoard(slug: string, period: 'day' | 'week', limit = 7) {
+  return gameApiFetch<{ rows: RevenueRankRow[]; me?: { rank: number | null; revenue: number } }>(
+    `/games/${encodeURIComponent(slug)}/revenue-rank?limit=${limit}&period=${period}&me=1`,
+  );
+}
+
 export type RoundRankRow = {
   rank: number;
   playerId: string;
