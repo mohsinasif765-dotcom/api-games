@@ -25,6 +25,8 @@ export type BootstrappedSession = {
   serverNowReceivedAt: number | null;
   /** Past winners, OLDEST first (last = latest); empty if unknown. */
   recentResults: string[];
+  /** game_configs.meta of this game (growth, options, jackpot …); null if unknown. */
+  gameMeta: unknown;
 };
 
 /**
@@ -50,6 +52,7 @@ export async function bootstrapPlayerSession(
   let serverNowSentAt: number | null = null;
   let serverNowReceivedAt: number | null = null;
   let recentResults: string[] = [];
+  let gameMeta: unknown = null;
 
   if (apiKey) {
     const sentAt = Date.now();
@@ -62,6 +65,7 @@ export async function bootstrapPlayerSession(
       avatarUrl = boot.data.player.avatar_url;
       balance = boot.data.player.coins;
       gameId = boot.data.game_id || boot.data.game?.id || null;
+      gameMeta = boot.data.game?.meta ?? null;
       round = (boot.data.round as Record<string, unknown>) || null;
       serverNow = boot.data.server_now;
       recentResults = Array.isArray(boot.data.recent_results)
@@ -87,7 +91,10 @@ export async function bootstrapPlayerSession(
         avatarUrl = me.data.player.avatar_url;
         balance = me.data.player.coins;
       }
-      if (config.ok) gameId = config.data.id;
+      if (config.ok) {
+        gameId = config.data.id;
+        gameMeta = config.data.meta ?? null;
+      }
       if (roundRes.ok) {
         gameId = gameId || roundRes.data.game_id;
         round = (roundRes.data.round as Record<string, unknown>) || null;
@@ -118,6 +125,7 @@ export async function bootstrapPlayerSession(
     serverNowSentAt,
     serverNowReceivedAt,
     recentResults,
+    gameMeta,
   };
 }
 

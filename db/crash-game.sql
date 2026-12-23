@@ -19,6 +19,10 @@
 -- current multiplier while it is below the crash point (paid immediately).
 -- Auto cash-out targets (game_bets.auto_cashout) at or below the crash point
 -- are paid at settlement, or earlier when the client calls cash-out.
+--
+-- Jackpot (meta.jackpot, e.g. the 'crash' game): settlement calls
+-- crash_jackpot_settle() from db/crash-jackpot.sql after the bets are settled.
+-- The pool contribution counts as paid out for the RTP window and the GGR fee.
 
 ALTER TABLE public.game_bets
   ADD COLUMN IF NOT EXISTS auto_cashout numeric(10, 2),
@@ -168,6 +172,7 @@ DECLARE
   v_net bigint;
   v_rstake numeric;
   v_rpay numeric;
+  v_jp_in bigint;
 BEGIN
   -- 1) Open a betting round for each active crash config that has none.
   FOR cfg IN
@@ -311,9 +316,26 @@ BEGIN
       END IF;
     END LOOP;
 
-    -- Tenant's recent RTP window (same as option games).
+    -- Jackpot games: add this round's pool contribution and pay the pool to
+    -- anyone who took out at min_mult or more (db/crash-jackpot.sql).
+    v_jp_in := 0;
+    IF (rnd.meta->'jackpot'->>'pct') IS NOT NULL THEN
+      SELECT j.contributed INTO v_jp_in
+      FROM public.crash_jackpot_settle(
+        rnd.id,
+        rnd.game_id,
+        v_fee_tenant,
+        (rnd.meta->'jackpot'->>'pct')::numeric,
+        COALESCE(NULLIF((rnd.meta->'jackpot'->>'min_mult')::numeric, 0), 10),
+        COALESCE(v_merchant, false)
+      ) j;
+      v_jp_in := COALESCE(v_jp_in, 0);
+    END IF;
+
+    -- Tenant's recent RTP window (same as option games). The jackpot
+    -- contribution is owed to players, so it counts as paid out.
     IF v_fee_tenant IS NOT NULL THEN
-      SELECT COALESCE(SUM(amount), 0), COALESCE(SUM(payout_amount), 0)
+      SELECT COALESCE(SUM(amount), 0), COALESCE(SUM(payout_amount), 0) + v_jp_in
         INTO v_rstake, v_rpay
       FROM game_bets WHERE round_id = rnd.id;
       IF v_rstake > 0 THEN
@@ -337,7 +359,7 @@ BEGIN
            WHERE tl.kind = 'ggr_fee' AND tl.ref_round_id = rnd.id
          )
       THEN
-        SELECT COALESCE(SUM(amount), 0) - COALESCE(SUM(payout_amount), 0)
+        SELECT COALESCE(SUM(amount), 0) - COALESCE(SUM(payout_amount), 0) - v_jp_in
           INTO v_net
         FROM game_bets WHERE round_id = rnd.id;
 

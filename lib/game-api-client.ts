@@ -252,9 +252,12 @@ export type GameHistoryRow = {
   roundId: string;
   roundNumber: number | null;
   playedAt: string;
-  bets: Array<{ option: string; amount: number }>;
+  /** cashoutMult: crash games, the multiplier that bet took out at. */
+  bets: Array<{ option: string; amount: number; cashoutMult?: number }>;
   winnerId: string | null;
   resultAmount: number;
+  /** Crash jackpot share won in this round (already in resultAmount). */
+  jackpot?: number;
 };
 
 export async function fetchGameHistory(slug: string, limit = 40) {
@@ -323,5 +326,63 @@ export type BalanceRankRow = {
 export async function fetchBalanceRank(slug: string, limit = 6) {
   return gameApiFetch<{ rows: BalanceRankRow[] }>(
     `/games/${encodeURIComponent(slug)}/balance-rank?limit=${limit}`,
+  );
+}
+
+export type JackpotInfo =
+  | { enabled: false }
+  | {
+      enabled: true;
+      pool: number;
+      pct: number;
+      min_mult: number;
+      last: { round_id: string; paid: number; winners: number; at: string } | null;
+      /** This player's shares from the last 15 minutes, newest first. */
+      mine: Array<{ round_id: string; amount: number; at: string }>;
+      /** Latest shares of everyone (only when asked for with `winners`). */
+      winners?: JackpotWinner[];
+    };
+
+export type JackpotWinner = {
+  round_id: string;
+  username: string;
+  avatarUrl: string | null;
+  stake: number;
+  amount: number;
+  /** Multiplier the winner took out at. */
+  mult: number | null;
+  at: string;
+  me: boolean;
+};
+
+/** Crash games: the jackpot pool and the player's recent shares. */
+export async function fetchJackpot(slug: string, opts?: { winners?: boolean }) {
+  return gameApiFetch<JackpotInfo>(
+    `/games/${encodeURIComponent(slug)}/jackpot${opts?.winners ? '?winners=1' : ''}`,
+    { timeoutMs: 6000 },
+  );
+}
+
+export type RoundBetRow = {
+  username: string;
+  avatarUrl: string | null;
+  amount: number;
+  /** Multiplier this player took out at; null while still flying or lost. */
+  cashoutMult: number | null;
+  payout: number;
+  me: boolean;
+};
+
+/** Crash games: everyone who invested in a round (top 30) and who took out. */
+export async function fetchRoundBets(slug: string, roundId: string) {
+  return gameApiFetch<{
+    round_id: string;
+    players: number;
+    cashed: number;
+    total: number;
+    rows: RoundBetRow[];
+  }>(
+    `/games/${encodeURIComponent(slug)}/round-bets?roundId=${encodeURIComponent(roundId)}`,
+    { timeoutMs: 6000 },
   );
 }
