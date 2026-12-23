@@ -18,28 +18,55 @@
   -webkit-tap-highlight-color: transparent;
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
+  /* --u is one pixel of the reference frame (860×1080, the game as the host
+     app shows it), scaled to fit: width-bound on phones, height-bound on
+     wide screens. Every section below is laid out in these units so the
+     spacing matches the reference. Built from viewport units (the root is
+     the viewport), not cq units, so it resolves the same inside the nested
+     size containers (bet areas, popups). */
+  --u: min(
+    calc(100vw / 860),
+    calc((100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 1080)
+  );
 }
+@supports (height: 100dvh) {
+  .root {
+    --u: min(
+      calc(100vw / 860),
+      calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 1080)
+    );
+  }
+}
+/* Sections are 860u wide and centred. On screens taller than the reference
+   the spare height is split evenly above the arena and above the footer
+   (both have margin-top: auto). Positions in comments are reference px. */
 
-/* ─── top bar ─────────────────────────────────────────── */
+/* ─── top bar (0–140) ─────────────────────────────────── */
 .top {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.3rem;
-  padding: 0.5rem 0.5rem 0.25rem;
+  position: relative;
+  flex: none;
+  width: calc(860 * var(--u));
+  height: calc(140 * var(--u));
+  margin-inline: auto;
   z-index: 3;
-  min-width: 0;
 }
 .iconBtn {
   appearance: none;
   border: 0;
   padding: 0;
   background: none;
-  width: clamp(1.7rem, 7cqw, 2.2rem);
-  height: clamp(1.7rem, 7cqw, 2.2rem);
+  position: absolute;
+  top: calc(9 * var(--u));
+  width: calc(53 * var(--u));
+  height: calc(53 * var(--u));
   display: grid;
   place-items: center;
-  flex-shrink: 0;
+  cursor: pointer;
 }
+.iconBtnBack { left: calc(13 * var(--u)); }
+.iconBtnPlayers { left: calc(90 * var(--u)); }
+.iconBtnRecords { left: calc(717 * var(--u)); }
+.iconBtnHelp { left: calc(794 * var(--u)); }
 .iconBtn img {
   width: 100%;
   height: 100%;
@@ -48,67 +75,78 @@
 .iconBtn:active {
   transform: scale(0.92);
 }
+/* TOP5: tabbed dark panel (Leaderboard_Base used as a mask and tinted like
+   the reference), 5 avatars 85.7u apart, name under each. */
 .top5 {
-  flex: 1 1 0;
-  min-width: 0;
-  max-width: clamp(8rem, 40cqw, 14rem);
-  display: flex;
-  justify-content: center;
-  overflow: hidden;
-}
-.top5 img {
-  width: 100%;
-  height: auto;
-  object-fit: contain;
-  margin-top: -0.3rem;
-}
-
-/* ─── wallet row ──────────────────────────────────────── */
-.walletRow {
-  display: flex;
-  justify-content: flex-end;
-  padding: 0 0.75rem 0.25rem;
-  z-index: 3;
-}
-.wallet {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.8rem 0.3rem 0.4rem;
-  background: url('/dragon-vs-tiger/Wallet.webp') center / 100% 100% no-repeat;
-  min-width: clamp(6rem, 24cqw, 8rem);
-  color: #fff8da;
-  font-weight: 800;
-  font-size: 0.95rem;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
-}
-
-/* ─── arena ───────────────────────────────────────────── */
-.arena {
-  position: relative;
-  padding: 0.25rem 0.5rem 0.4rem;
+  position: absolute;
+  left: calc(211 * var(--u));
+  top: calc(5 * var(--u));
+  width: calc(440 * var(--u));
+  height: calc(116 * var(--u));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
-  align-items: end;
-  gap: 0;
-  min-height: clamp(9rem, 28cqh, 14rem);
-  z-index: 2;
-  min-width: 0;
+  grid-template-columns: repeat(5, calc(85.7 * var(--u)));
+  align-items: start;
+  padding: calc(35 * var(--u)) 0 0 calc(5 * var(--u));
 }
-.cardCol {
+.top5::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(22, 12, 36, 0.62);
+  -webkit-mask: url('/dragon-vs-tiger/Leaderboard_Base.webp') center / 100% 100% no-repeat;
+  mask: url('/dragon-vs-tiger/Leaderboard_Base.webp') center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.top5Title {
+  position: absolute;
+  left: 50%;
+  top: calc(-1.75 * var(--u));
+  width: calc(80 * var(--u));
+  aspect-ratio: 640 / 220;
+  transform: translateX(-50%);
+  background: url('/dragon-vs-tiger/Text_TOP5.webp') center / contain no-repeat;
+}
+.top5Slot {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-self: center;
-  width: 100%;
+  gap: calc(2 * var(--u));
   min-width: 0;
+}
+.top5Avatar {
+  width: calc(55.8 * var(--u));
+  height: calc(55.8 * var(--u));
+  border-radius: 50%;
+  object-fit: cover;
+  background: #ddd;
+  box-shadow: 0 0 0 calc(2 * var(--u)) rgba(235, 228, 240, 0.85);
+}
+.top5Name {
+  max-width: calc(80 * var(--u));
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(236, 226, 240, 0.72);
+  font-size: calc(14 * var(--u));
+  font-weight: 600;
+  line-height: calc(18 * var(--u));
+  min-height: calc(18 * var(--u));
+}
+
+/* ─── arena (140–362): small cards, timer, network badge ─ */
+.arena {
+  position: relative;
+  flex: none;
+  width: calc(860 * var(--u));
+  height: calc(222 * var(--u));
+  margin: auto auto 0;
+  z-index: 2;
 }
 .cardWrap {
-  position: relative;
-  width: clamp(4.5rem, 20cqw, 6.5rem);
-  max-width: 100%;
+  position: absolute;
+  top: calc(8 * var(--u));
+  width: calc(146.5 * var(--u));
   aspect-ratio: 240 / 340;
   perspective: 900px;
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
@@ -116,11 +154,130 @@
   transition: transform 0.65s cubic-bezier(0.3, 0, 0.2, 1);
   will-change: transform;
 }
-/* Dealt-out position: slide down over the bet areas and scale up. */
-.cardWrapDealt {
-  transform: translateY(20cqh) scale(1.85);
-  z-index: 25;
-  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.75));
+.cardWrapDragon { left: calc(121 * var(--u)); }
+.cardWrapTiger { left: calc(581 * var(--u)); }
+/* Latency of the last poll (reference: green "288ms" right of the Tiger card). */
+.netBadge {
+  position: absolute;
+  left: calc(734 * var(--u));
+  top: calc(8 * var(--u));
+  height: calc(39 * var(--u));
+  padding: 0 calc(10 * var(--u)) 0 calc(8 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  border-radius: calc(8 * var(--u));
+  background: rgba(0, 0, 0, 0.32);
+  color: #3be26a;
+  font-size: calc(22 * var(--u));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.netSlow { color: #ffd24a; }
+.netBad { color: #ff5a5a; }
+.netIcon {
+  width: calc(30 * var(--u));
+  height: calc(23 * var(--u));
+  background-color: currentColor;
+  -webkit-mask: url('/dragon-vs-tiger/WiFi.webp') center / contain no-repeat;
+  mask: url('/dragon-vs-tiger/WiFi.webp') center / contain no-repeat;
+}
+/* Big dealt-out cards: materialize in place over the bet areas, flip to
+   reveal, then drag up to the small-card position at the top. */
+.dealtCard {
+  position: absolute;
+  z-index: 24;
+  top: 48%;
+  width: clamp(6rem, 28cqw, 9rem);
+  aspect-ratio: 240 / 340;
+  perspective: 900px;
+  pointer-events: none;
+  filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.7));
+  transform: translate(-50%, -50%) scale(1);
+  /* `backwards`, not `forwards`: a held last keyframe would override the
+     .dealtCardUp transition below. The keyframe ends at the base state anyway. */
+  animation: dealtMaterialize 0.55s cubic-bezier(0.3, 0, 0.2, 1) backwards;
+  transition:
+    top 0.8s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* Applied by the page ~0.9s after the flip starts, so the order is always
+   flip → slide, whatever the server latency was. Targets are measured. */
+.dealtCardUp {
+  top: var(--target-y);
+  transform: translate(-50%, -50%) scale(var(--small-scale, 0.72));
+}
+.dealtCardDragon {
+  left: var(--dragon-x, 22%);
+  --target-y: var(--dragon-y, 28%);
+}
+.dealtCardTiger {
+  left: var(--tiger-x, 78%);
+  --target-y: var(--tiger-y, 28%);
+}
+
+@keyframes dealtMaterialize {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.35); }
+  60%  { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+/* Dealt cards spin over a few times before landing face-up: 900° is 2.5
+   turns and ends on the front (any 180° + n·360°). Eases out so the last
+   turn reads as the reveal. */
+.dealtCard .cardFlip {
+  transform: rotateY(900deg);
+  transition: transform 1.5s cubic-bezier(0.25, 0.6, 0.25, 1);
+}
+/* The front side faces the viewer three times (≈180°, 540°, 900°). On the
+   first two it must still look like the card back, so the result only shows
+   on the final half turn. A second back (.cardSpinBack) sits where the front
+   is and the two swap at 40% (~745°, back side toward the viewer): ~90° away
+   from both front-facing windows (630°–810° on this curve is 29.5%–50.5%),
+   so the swap is never seen. Both start with the .cardFlip class, in sync. */
+.cardSpinBack {
+  transform: rotateY(180deg);
+  opacity: 0;
+}
+.dealtCard .cardFlip .cardSpinBack {
+  animation: spinBackCover 1.5s linear forwards;
+}
+.dealtCard .cardFlip .cardFront {
+  animation: spinFrontReveal 1.5s linear forwards;
+}
+@keyframes spinBackCover {
+  0%, 39.9%  { opacity: 1; }
+  40%, 100%  { opacity: 0; }
+}
+@keyframes spinFrontReveal {
+  0%, 39.9%  { opacity: 0; }
+  40%, 100%  { opacity: 1; }
+}
+
+/* "Betting stopped" band across the table as the deal starts. */
+.betStopBanner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 48%;
+  z-index: 30;
+  transform: translateY(-50%);
+  padding: 0.75rem 1rem;
+  background: rgba(18, 18, 18, 0.62);
+  color: #fff;
+  text-align: center;
+  font-size: clamp(0.85rem, 4.2cqw, 1.15rem);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  opacity: 0;
+  animation: betStopBanner 2s ease forwards;
+}
+@keyframes betStopBanner {
+  0%   { opacity: 0; }
+  12%  { opacity: 1; }
+  80%  { opacity: 1; }
+  100% { opacity: 0; }
 }
 .cardInner {
   position: absolute;
@@ -147,98 +304,14 @@
 .cardBackBlue { background-image: url('/dragon-vs-tiger/Card_Blue.webp'); }
 .cardFront {
   transform: rotateY(180deg);
-  background: linear-gradient(180deg, #fff7df 0%, #ffe5ab 100%);
-  box-shadow:
-    inset 0 0 0 2px #b78327,
-    inset 0 0 0 4px #fff7df,
-    0 2px 6px rgba(0, 0, 0, 0.3);
 }
-.cardFrontRed {
-  box-shadow:
-    inset 0 0 0 2px #b78327,
-    inset 0 0 0 4px #fff7df,
-    0 0 16px rgba(230, 90, 50, 0.6);
-}
-.cardFrontBlue {
-  box-shadow:
-    inset 0 0 0 2px #b78327,
-    inset 0 0 0 4px #fff7df,
-    0 0 16px rgba(60, 120, 220, 0.6);
-}
-/* ─── real playing-card face (pcf) ────────────────────── */
+/* Card face artwork (PlayingCardFace): one SVG filling the card box. */
 .pcf {
   position: absolute;
-  inset: 6%;
-  border-radius: 8%;
-  background: #fff;
-  font-family: 'Georgia', 'Times New Roman', serif;
-  line-height: 1;
-  overflow: hidden;
-}
-.pcfRed { color: #c9181f; }
-.pcfBlack { color: #1a1a1a; }
-
-.pcfCorner {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  line-height: 1;
-  font-weight: 700;
-}
-.pcfCornerTL {
-  top: 4%;
-  left: 6%;
-}
-.pcfCornerBR {
-  bottom: 4%;
-  right: 6%;
-  transform: rotate(180deg);
-}
-.pcfCornerRank {
-  font-size: clamp(0.65rem, 3.2cqw, 1rem);
-  font-weight: 800;
-  letter-spacing: -0.04em;
-}
-.pcfCornerSuit {
-  font-size: clamp(0.55rem, 2.6cqw, 0.85rem);
-  margin-top: -0.05em;
-}
-
-.pcfBody {
-  position: absolute;
-  inset: 18% 20%;
-  display: grid;
-  place-items: center;
-}
-.pcfBigSuit {
-  font-size: clamp(1.8rem, 11cqw, 3rem);
-  line-height: 1;
-}
-.pcfCourt {
-  font-size: clamp(1.8rem, 10cqw, 2.8rem);
-  font-weight: 900;
-  font-family: 'Georgia', serif;
-  font-style: italic;
-  text-shadow:
-    0 1px 0 rgba(0, 0, 0, 0.1),
-    0 0 6px currentColor;
-  letter-spacing: -0.03em;
-}
-
-.pcfPips {
-  position: relative;
+  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
-}
-.pcfPip {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  font-size: clamp(0.55rem, 3cqw, 0.9rem);
-  line-height: 1;
-}
-.pcfPipFlip {
-  transform: translate(-50%, -50%) rotate(180deg);
 }
 .tray {
   width: 110%;
@@ -252,15 +325,6 @@
 }
 .trayRed { background-image: url('/dragon-vs-tiger/Dragon_Tray.webp'); }
 .trayBlue { background-image: url('/dragon-vs-tiger/Tiger_Tray.webp'); }
-.vsCol {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  padding-bottom: 1rem;
-  width: clamp(3.5rem, 15cqw, 5.5rem);
-}
 .vsWrap {
   position: relative;
   width: 100%;
@@ -274,68 +338,343 @@
   background-size: 100% 100%, 160% 140%;
   filter: drop-shadow(0 0 10px rgba(255, 180, 80, 0.55));
 }
+/* Alarm clock between the cards (reference 365–497 × 158–299). */
 .countdown {
   position: absolute;
-  top: -0.5rem;
+  top: calc(18 * var(--u));
   left: 50%;
   transform: translateX(-50%);
-  padding: 0.15rem 0.6rem;
-  border-radius: 999px;
-  background: rgba(10, 5, 5, 0.75);
-  box-shadow: inset 0 0 0 1px rgba(255, 210, 110, 0.5);
-  font-size: clamp(0.65rem, 2.6cqw, 0.85rem);
+  width: calc(132 * var(--u));
+  aspect-ratio: 940 / 1060;
+  background: url('/dragon-vs-tiger/Blank_Timer.webp') center / contain no-repeat;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+  z-index: 6;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
+}
+.countdownNum {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  transform: translate(-50%, -50%);
+  font-size: calc(54 * var(--u));
   font-weight: 800;
-  color: #ffdd77;
-  letter-spacing: 0.06em;
+  color: #5b4636;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
   white-space: nowrap;
-  z-index: 4;
+}
+
+/* ─── results row (367–423, x 26–846) ─────────────────── */
+/* Dots are 47.6u, centres 63.8u apart, the first centred at x 174.3. */
+.resultsRow {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: calc(16.2 * var(--u));
+  width: calc(820 * var(--u));
+  height: calc(56 * var(--u));
+  margin: calc(5 * var(--u)) auto 0;
+  padding-left: calc(124.5 * var(--u));
+  border-radius: calc(12 * var(--u));
+  background: rgba(0, 0, 0, 0.35);
+}
+.resultsLabel {
+  position: absolute;
+  left: calc(24 * var(--u));
+  top: 50%;
+  transform: translateY(-50%);
+  color: #efe3cf;
+  font-weight: 600;
+  font-size: calc(26 * var(--u));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+/* Round medallions: gold rim, coloured face, beast silhouette inside. */
+.resultDot {
+  position: relative;
+  flex: none;
+  width: calc(47.6 * var(--u));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background-position: center;
+  background-repeat: no-repeat;
+  box-shadow:
+    0 0 0 calc(2 * var(--u)) #d9a441,
+    0 1px 3px rgba(0, 0, 0, 0.6),
+    inset 0 0 6px rgba(0, 0, 0, 0.45);
+}
+.resultDotEmpty {
+  background: radial-gradient(circle at 40% 35%, #2a1414, #120607);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.resultDotDragon {
+  background:
+    url('/dragon-vs-tiger/Dragon.webp') center / 82% no-repeat,
+    radial-gradient(circle at 40% 35%, #ffd27a, #e0661a 55%, #7a2206);
+}
+.resultDotTiger {
+  background:
+    url('/dragon-vs-tiger/Tiger.webp') center / 82% no-repeat,
+    radial-gradient(circle at 40% 35%, #8fcdff, #1f63c9 55%, #0c2a63);
+}
+.resultDotTie {
+  background: radial-gradient(circle at 40% 35%, #fff0b3, #e0a51e 55%, #6a4204);
+}
+.resultDotTie::after {
+  content: 'TIE';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: calc(13 * var(--u));
+  font-weight: 900;
+  color: #5a3200;
+  letter-spacing: 0.02em;
+}
+/* Black tag overlapping the bottom of the newest medallion. */
+.resultsNew {
+  position: absolute;
+  left: 50%;
+  bottom: calc(-7 * var(--u));
+  transform: translateX(-50%);
+  padding: calc(1 * var(--u)) calc(5 * var(--u));
+  border-radius: calc(5 * var(--u));
+  background: #111;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-weight: 900;
+  font-size: calc(13 * var(--u));
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  z-index: 1;
+}
+
+/* ─── VS intro (per-round sweep) ───────────────────────── */
+.intro {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  overflow: hidden;
+}
+.introBeast {
+  position: absolute;
+  top: 50%;
+  width: clamp(12rem, 60cqw, 22rem);
+  aspect-ratio: 1;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  filter: drop-shadow(0 0 22px rgba(255, 180, 60, 0.55));
+  opacity: 0;
+}
+.introDragon {
+  left: 0;
+  background-image: url('/dragon-vs-tiger/Dragon.webp');
+  animation: introSlideLeft 2.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+.introTiger {
+  right: 0;
+  background-image: url('/dragon-vs-tiger/Tiger.webp');
+  animation: introSlideRight 2.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  filter: drop-shadow(0 0 22px rgba(60, 140, 255, 0.6));
+}
+.introVs {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: clamp(5rem, 24cqw, 9rem);
+  aspect-ratio: 1156 / 906;
+  background: url('/dragon-vs-tiger/VS.webp') center / contain no-repeat;
+  filter: drop-shadow(0 0 20px rgba(255, 200, 100, 0.8));
+  animation: introVsPop 2.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+@keyframes introSlideLeft {
+  0%   { opacity: 0; transform: translate(-100%, -50%); }
+  18%  { opacity: 1; transform: translate(-12%, -50%); }
+  70%  { opacity: 1; transform: translate(-12%, -50%); }
+  100% { opacity: 0; transform: translate(-100%, -50%); }
+}
+@keyframes introSlideRight {
+  0%   { opacity: 0; transform: translate(100%, -50%); }
+  18%  { opacity: 1; transform: translate(12%, -50%); }
+  70%  { opacity: 1; transform: translate(12%, -50%); }
+  100% { opacity: 0; transform: translate(100%, -50%); }
+}
+.startFlash {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 42;
+  pointer-events: none;
+  font-weight: 900;
+  font-size: clamp(2.6rem, 14cqw, 5rem);
+  letter-spacing: 0.08em;
+  color: #ffd84a;
+  background: linear-gradient(180deg, #fff6a3 0%, #ffcf3b 45%, #ff9f1a 70%, #c56a0d 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow:
+    0 0 24px rgba(255, 180, 60, 0.9),
+    0 2px 0 rgba(140, 60, 0, 0.5);
+  filter:
+    drop-shadow(0 4px 2px rgba(60, 20, 0, 0.85))
+    drop-shadow(0 0 18px rgba(255, 200, 80, 0.7));
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  animation: startPop 1.2s cubic-bezier(0.3, 0, 0.2, 1) 2s both;
+  white-space: nowrap;
+  font-family: 'Impact', 'Arial Black', system-ui, sans-serif;
+  -webkit-text-stroke: 2px #8b2d08;
+}
+@keyframes startPop {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.3); }
+  25%  { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+  40%  { transform: translate(-50%, -50%) scale(1); }
+  70%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.35); }
+}
+
+@keyframes introVsPop {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.3); }
+  22%  { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+  32%  { transform: translate(-50%, -50%) scale(1); }
+  70%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
 }
 
 /* ─── bet areas ───────────────────────────────────────── */
+/* ─── bet areas (428–772) ─────────────────────────────── */
+/* Panels 242u wide at x 42 / 307 / 572, frame top at y 462: the 34u above
+   it holds the name medallion that pokes over the panel's top edge. */
 .areas {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0.25rem 0.4rem 0.25rem;
+  flex: none;
+  width: calc(860 * var(--u));
+  height: calc(344 * var(--u));
+  margin-inline: auto;
+  padding: calc(34 * var(--u)) 0 0 calc(42 * var(--u));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0.35rem;
-  align-items: stretch;
-  overflow: hidden;
+  grid-template-columns: repeat(3, calc(242 * var(--u)));
+  grid-template-rows: calc(308 * var(--u));
+  column-gap: calc(23 * var(--u));
   z-index: 2;
-  box-sizing: border-box;
+}
+/* "Me: N" under each panel (772–858; the reference also has "Pot", which
+   needs per-side totals the gateway does not send). */
+.meRow {
+  flex: none;
+  width: calc(860 * var(--u));
+  height: calc(86 * var(--u));
+  margin-inline: auto;
+  padding: calc(16 * var(--u)) 0 0 calc(42 * var(--u));
+  display: grid;
+  grid-template-columns: repeat(3, calc(242 * var(--u)));
+  column-gap: calc(23 * var(--u));
+  align-items: start;
+  color: rgba(236, 226, 226, 0.5);
+  font-size: calc(21 * var(--u));
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  z-index: 2;
 }
 .area {
   appearance: none;
   border: 0;
   padding: 0;
   position: relative;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   min-width: 0;
   min-height: 0;
-  background-color: transparent;
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: contain;
+  background: transparent;
+  /* Size container: the frame below fits the art inside it like `contain`. */
+  container-type: size;
   cursor: pointer;
   transition: transform 0.12s, filter 0.2s;
 }
 .area:disabled {
   cursor: default;
 }
-.areaDragonBg { background-image: url('/dragon-vs-tiger/Dragon_Area.webp'); }
-.areaTieBg { background-image: url('/dragon-vs-tiger/Tie_Area.webp'); }
-.areaTigerBg { background-image: url('/dragon-vs-tiger/Tiger_Area.webp'); }
+/* Panel (600×712) with the multiplier badge (296×112) overlapping its foot,
+   composed at the original 600×764 area ratio; fills the 242×308u cell. */
+.areaFrame {
+  position: relative;
+  container-type: inline-size;
+  width: min(100cqw, calc(100cqh * 600 / 764));
+  aspect-ratio: 600 / 764;
+  background-repeat: no-repeat, no-repeat;
+  background-position: center bottom, center top;
+  background-size: 49.33% auto, 100% auto;
+  pointer-events: none;
+}
+.areaDragonBg {
+  background-image: url('/dragon-vs-tiger/Dragon_X2.webp'), url('/dragon-vs-tiger/Dragon_Panel.webp');
+}
+.areaTieBg {
+  background-image: url('/dragon-vs-tiger/Tie_X45.webp'), url('/dragon-vs-tiger/Tie_Panel.webp');
+}
+.areaTigerBg {
+  background-image: url('/dragon-vs-tiger/Tiger_X2.webp'), url('/dragon-vs-tiger/Tiger_Panel.webp');
+}
+
+/* Name medallion straddling the top edge of the panel. */
+.areaLabel {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  z-index: 3;
+  transform: translate(-50%, -32%);
+  width: 31cqw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: max(1.5px, 1cqw) solid transparent;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 6.6cqw;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: #ffe4c8;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.65);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.5),
+    inset 0 0 6px rgba(0, 0, 0, 0.4);
+}
+.areaLabelDragon {
+  background:
+    radial-gradient(circle at 50% 30%, #d8402f, #7c130d 75%) padding-box,
+    linear-gradient(180deg, #fff1b0, #e2a23a 50%, #9a5a14) border-box;
+}
+.areaLabelTie {
+  background:
+    radial-gradient(circle at 50% 30%, #c06a24, #6a3410 75%) padding-box,
+    linear-gradient(180deg, #fff1b0, #e2a23a 50%, #9a5a14) border-box;
+}
+.areaLabelTiger {
+  background:
+    radial-gradient(circle at 50% 30%, #3a6ad6, #0f2a72 75%) padding-box,
+    linear-gradient(180deg, #fff1b0, #e2a23a 50%, #9a5a14) border-box;
+}
 
 /* Faint silhouette of the beast behind the chips, like the reference. */
 .areaDragonBg::before,
+.areaTieBg::before,
 .areaTigerBg::before {
   content: '';
   position: absolute;
-  inset: 16% 8% 18% 8%;
+  inset: 19% 9% 21% 9%;
   background-position: center;
   background-repeat: no-repeat;
   background-size: contain;
@@ -345,6 +684,11 @@
 }
 .areaDragonBg::before { background-image: url('/dragon-vs-tiger/Dragon.webp'); }
 .areaTigerBg::before { background-image: url('/dragon-vs-tiger/Tiger.webp'); }
+.areaTieBg::before {
+  background-image: url('/dragon-vs-tiger/Text_Tie.webp');
+  background-size: 92% auto;
+  opacity: 0.55;
+}
 .area:disabled {
   cursor: default;
 }
@@ -378,14 +722,100 @@
   height: auto;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
 }
-.areaMe {
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  background: rgba(10, 5, 5, 0.75);
-  color: #ffe9a8;
-  font-size: clamp(0.6rem, 2.4cqw, 0.75rem);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
+
+/* ─── winner mascot + stamp ───────────────────────────── */
+.winMascot {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: clamp(16rem, 92cqw, 32rem);
+  aspect-ratio: 1;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  pointer-events: none;
+  z-index: 28;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.5);
+  animation: mascotLunge 1.5s cubic-bezier(0.25, 0, 0.2, 1) 2.4s forwards;
+  filter: drop-shadow(0 0 28px rgba(255, 180, 60, 0.7));
+}
+.winMascotDragon { background-image: url('/dragon-vs-tiger/Dragon.webp'); }
+/* Tiger_Glow is a square head (fills the box, unlike the tall Dragon art), so
+   it is narrower: at the 1.24 lunge peak it still fits a 390px-wide phone. */
+.winMascotTiger {
+  background-image: url('/dragon-vs-tiger/Tiger_Glow.webp');
+  width: clamp(14rem, 78cqw, 27rem);
+  filter: drop-shadow(0 0 28px rgba(60, 150, 255, 0.75));
+}
+.winMascotTie {
+  background-image: url('/dragon-vs-tiger/Tie_Badge.webp');
+  width: clamp(8rem, 42cqw, 14rem);
+}
+@keyframes mascotLunge {
+  0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.45); }
+  22%  { opacity: 1; transform: translate(-50%, -50%) scale(1.02); }
+  45%  { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+  65%  { opacity: 1; transform: translate(-50%, -50%) scale(1.24); }
+  82%  { opacity: 1; transform: translate(-50%, -50%) scale(1.15); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.05); }
+}
+
+.winStamp {
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  z-index: 35;
+  width: clamp(8rem, 42cqw, 14rem);
+  aspect-ratio: 1370 / 1030;
+  background: url('/dragon-vs-tiger/Kemenangan.webp') center / contain no-repeat;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: center;
+  transform: translate(-50%, -50%) scale(2) rotate(0deg);
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.6));
+}
+/* Times are from the flip start: flip 0–1.5s, cards slide up 1.7–2.5s.
+   Mascot runs 2.4s → 3.9s (fades out at the end). The stamp slams in at
+   3.0s while the mascot is still up, holds centred until the mascot is gone
+   (~3.9s), then drags to the winning side. */
+/* The drag ends on the centre of the winning bet panel, shrunk to 74% of its
+   width and tilted like a stamp. The page measures each panel and sets
+   --stamp-{side}-x/y and --stamp-end-w on the root (fallbacks are rough). */
+.winStampDragon { --stamp-x: var(--stamp-dragon-x, 18%); --stamp-y: var(--stamp-dragon-y, 62%); }
+.winStampTie    { --stamp-x: var(--stamp-tie-x, 50%);    --stamp-y: var(--stamp-tie-y, 62%); }
+.winStampTiger  { --stamp-x: var(--stamp-tiger-x, 82%);  --stamp-y: var(--stamp-tiger-y, 62%); }
+.winStampDragon,
+.winStampTie,
+.winStampTiger {
+  animation: stampToPanel 1.7s cubic-bezier(0.3, 0, 0.2, 1) 3.0s forwards;
+}
+
+/* left/top/width are pinned at 0% and 48% so they hold while the stamp
+   slams in and wobbles, and only move during the drag (48% → 100%). */
+@keyframes stampToPanel {
+  0% {
+    opacity: 0;
+    left: 50%;
+    top: 60%;
+    width: clamp(8rem, 42cqw, 14rem);
+    transform: translate(-50%, -50%) scale(2.2) rotate(0deg);
+  }
+  22%  { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(0deg); }
+  34%  { transform: translate(-50%, -50%) scale(1.06) rotate(-5deg); }
+  48% {
+    left: 50%;
+    top: 60%;
+    width: clamp(8rem, 42cqw, 14rem);
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    left: var(--stamp-x);
+    top: var(--stamp-y);
+    width: var(--stamp-end-w, 22cqw);
+    transform: translate(-50%, -50%) scale(1) rotate(-12deg);
+  }
 }
 
 /* ─── outcome banner ──────────────────────────────────── */
@@ -419,55 +849,67 @@
   color: #ffdc7a;
 }
 
-/* ─── footer / chip tray ──────────────────────────────── */
+/* ─── footer (858–1080): balance, chips, Repeat, steps ── */
+/* Bottom_Panel (1720×452) spans the frame; chips sit in its U-shaped cut. */
 .footer {
   position: relative;
-  flex-shrink: 0;
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.55rem 0.45rem 0.3rem;
-  min-width: 0;
-  background:
-    linear-gradient(180deg, rgba(90, 20, 20, 0.95), rgba(55, 10, 10, 0.98));
-  box-shadow: inset 0 1px 0 rgba(255, 200, 120, 0.25);
+  flex: none;
+  width: calc(860 * var(--u));
+  height: calc(222 * var(--u));
+  margin: auto auto 0;
+  background: url('/dragon-vs-tiger/Bottom_Panel.webp') center top / 100% auto no-repeat;
   z-index: 4;
 }
-.starBtn {
-  appearance: none;
-  border: 0;
-  padding: 0;
-  background: none;
-  width: clamp(2rem, 8cqw, 2.5rem);
-  height: clamp(2rem, 8cqw, 2.5rem);
-  display: grid;
-  place-items: center;
-}
-.starBtn img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-.chips {
-  display: flex;
-  justify-content: center;
+/* Balance pill on the left shoulder (coin centre x 30, text from x 66). */
+.wallet {
+  position: absolute;
+  left: calc(2 * var(--u));
+  top: calc(32 * var(--u));
+  height: calc(44 * var(--u));
+  min-width: calc(176 * var(--u));
+  padding: 0 calc(14 * var(--u)) 0 calc(8.5 * var(--u));
+  display: inline-flex;
   align-items: center;
-  gap: clamp(0.1rem, 1.2cqw, 0.5rem);
-  min-width: 0;
+  gap: calc(17 * var(--u));
+  border-radius: calc(22 * var(--u));
+  background: rgba(0, 0, 0, 0.26);
+  color: #fff;
+  font-weight: 700;
+  font-size: calc(26 * var(--u));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wallet img {
+  width: calc(38.6 * var(--u));
+  height: calc(38.6 * var(--u));
+  object-fit: contain;
+  flex: none;
+}
+/* Chips: 87u, centres at x 250.8 + 119.5·i, y 50.6. */
+.chips {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 .chip {
   appearance: none;
   border: 0;
   padding: 0;
   background: none;
-  width: clamp(2rem, 9cqw, 3rem);
-  height: clamp(2rem, 9cqw, 3rem);
-  flex-shrink: 0;
+  position: absolute;
+  top: calc(7 * var(--u));
+  width: calc(87 * var(--u));
+  height: calc(87 * var(--u));
   display: grid;
   place-items: center;
+  pointer-events: auto;
+  cursor: pointer;
   transition: transform 0.14s, filter 0.14s;
 }
+.chip:nth-child(1) { left: calc(207.3 * var(--u)); }
+.chip:nth-child(2) { left: calc(326.8 * var(--u)); }
+.chip:nth-child(3) { left: calc(446.3 * var(--u)); }
+.chip:nth-child(4) { left: calc(565.8 * var(--u)); }
 .chip img {
   width: 100%;
   height: 100%;
@@ -476,10 +918,19 @@
 }
 .chip:disabled {
   filter: grayscale(0.6) brightness(0.65);
+  cursor: default;
 }
+/* Selected: a bit larger with the glowing gold ring, as in the reference. */
 .chipSelected {
-  transform: translateY(-4px) scale(1.07);
-  filter: drop-shadow(0 4px 8px rgba(255, 210, 120, 0.55));
+  transform: scale(1.1);
+  filter: drop-shadow(0 0 calc(8 * var(--u)) rgba(255, 214, 80, 0.85));
+}
+.chipSelected::after {
+  content: '';
+  position: absolute;
+  inset: -5%;
+  background: url('/dragon-vs-tiger/Selected_Ring.webp') center / contain no-repeat;
+  pointer-events: none;
 }
 .chip:active:not(:disabled) {
   transform: scale(0.94);
@@ -489,11 +940,14 @@
   border: 0;
   padding: 0;
   background: none;
-  width: clamp(3.6rem, 16cqw, 5.4rem);
-  height: clamp(2rem, 9cqw, 2.6rem);
+  position: absolute;
+  left: calc(679 * var(--u));
+  top: calc(26.5 * var(--u));
+  width: calc(165 * var(--u));
+  height: calc(65.5 * var(--u));
   display: grid;
   place-items: center;
-  flex-shrink: 0;
+  cursor: pointer;
 }
 .repeatBtn img {
   width: 100%;
@@ -503,37 +957,695 @@
 }
 .repeatBtn:disabled {
   filter: grayscale(0.6) brightness(0.65);
+  cursor: default;
 }
 .repeatBtn:active:not(:disabled) {
   transform: scale(0.95);
 }
 .steps {
-  flex-shrink: 0;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(156 * var(--u));
   margin: 0;
-  padding: 0.35rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
-  background: rgba(45, 8, 8, 0.95);
   text-align: center;
-  color: #f5c268;
-  font-size: clamp(0.7rem, 2.6cqw, 0.85rem);
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  z-index: 4;
+  color: rgba(255, 255, 255, 0.34);
+  font-size: calc(26 * var(--u));
+  font-weight: 500;
+  line-height: calc(34 * var(--u));
+  white-space: nowrap;
 }
 
-/* ─── offline dot ─────────────────────────────────────── */
-.offlineDot {
-  width: 0.5rem;
-  height: 0.5rem;
+
+/* ─── splash / loader ─────────────────────────────────── */
+.splash {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  background:
+    url('/dragon-vs-tiger/Splash.webp') center / cover no-repeat,
+    #1a0608;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding-bottom: clamp(3rem, 12cqh, 6rem);
+  animation: splashFadeIn 0.3s ease-out;
+}
+.splashHidden {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease-in;
+}
+@keyframes splashFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.splashLabel {
+  color: #fff8da;
+  font-weight: 800;
+  font-size: clamp(1rem, 4.5cqw, 1.4rem);
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+  margin-bottom: 0.7rem;
+}
+.splashBar {
+  position: relative;
+  width: clamp(14rem, 60cqw, 22rem);
+  height: clamp(0.9rem, 3.2cqh, 1.4rem);
+  border-radius: 999px;
+  background: rgba(10, 5, 5, 0.75);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.7),
+    0 0 0 2px #b85a1a,
+    0 0 0 3px rgba(255, 180, 90, 0.6),
+    0 4px 10px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+.splashBarFill {
+  position: absolute;
+  inset: 3px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    #ffa638 0%,
+    #ffcc5c 50%,
+    #ffe59a 100%
+  );
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.6),
+    0 0 10px rgba(255, 170, 60, 0.6);
+  transform-origin: left center;
+  animation: splashFill 1.6s cubic-bezier(0.4, 0.1, 0.4, 1) infinite;
+}
+@keyframes splashFill {
+  0% { transform: scaleX(0); }
+  70% { transform: scaleX(1); }
+  100% { transform: scaleX(1); }
+}
+
+/* ─── settlement popup ────────────────────────────────── */
+/* Positions are % of the 1520×1700 panel art (top: of its height, left/width:
+   of its width); font sizes use cqw of the panel. */
+.settleOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+  animation: settleFade 0.3s ease-out;
+}
+@keyframes settleFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.settlePanel {
+  position: relative;
+  container-type: inline-size;
+  width: min(92cqw, 26rem, calc(82cqh * 1520 / 1700));
+  aspect-ratio: 1520 / 1700;
+  background: url('/dragon-vs-tiger/settlement/Panel_Blank.webp') center / 100% 100% no-repeat;
+  color: #fff;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  animation: settlePop 0.45s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+@keyframes settlePop {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.settleTitle {
+  position: absolute;
+  left: 50%;
+  top: -3.5%;
+  width: 52%;
+  aspect-ratio: 1182 / 246;
+  transform: translateX(-50%);
+  background: url('/dragon-vs-tiger/settlement/Title_Settlement.webp') center / contain no-repeat;
+  z-index: 2;
+}
+.settleRound {
+  position: absolute;
+  left: 50%;
+  top: 7.2%;
+  transform: translateX(-50%);
+  font-size: 2.7cqw;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+}
+.settleRays,
+.settleEmblem {
+  position: absolute;
+  left: 50%;
+  top: 24%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.settleRays {
+  width: 46%;
+  aspect-ratio: 1;
+  background: url('/dragon-vs-tiger/settlement/Rays.webp') center / contain no-repeat;
+  animation: settleSpin 14s linear infinite;
+}
+@keyframes settleSpin {
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+.settleEmblem {
+  width: 34%;
+  height: 20%;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  filter: drop-shadow(0 0 2.5cqw rgba(255, 200, 80, 0.55));
+  animation: settleEmblemIn 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) 0.15s both;
+}
+@keyframes settleEmblemIn {
+  from { transform: translate(-50%, -50%) scale(0.3); opacity: 0; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+.settleEmblemDragon { background-image: url('/dragon-vs-tiger/settlement/Dragon.webp'); }
+.settleEmblemTiger { background-image: url('/dragon-vs-tiger/Tiger_Glow.webp'); }
+.settleEmblemTie { background-image: url('/dragon-vs-tiger/Text_Tie.webp'); }
+
+.settleVictors {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 40.8%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.2cqw;
+  font-size: 3.3cqw;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.settleDividerL,
+.settleDividerR {
+  width: 13cqw;
+  height: 1cqw;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+.settleDividerL { background-image: url('/dragon-vs-tiger/settlement/Divider_Left.webp'); }
+.settleDividerR { background-image: url('/dragon-vs-tiger/settlement/Divider_Right.webp'); }
+
+.settleVictor {
+  position: absolute;
+  top: 45.3%;
+  width: 24%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.settleColLeft { left: calc(20.4% - 12%); }
+.settleColMid { left: calc(50% - 12%); }
+.settleColRight { left: calc(79.6% - 12%); }
+/* Crown + ring + ribbon art drawn OVER the avatar (::after), name on top. */
+.settleFrame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 564 / 597;
+}
+.settleFrame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--settle-frame) center / contain no-repeat;
+}
+.settleFrameGold { --settle-frame: url('/dragon-vs-tiger/settlement/Frame_Gold.webp'); }
+.settleFrameSilver { --settle-frame: url('/dragon-vs-tiger/settlement/Frame_Silver.webp'); }
+.settleFrameBronze { --settle-frame: url('/dragon-vs-tiger/settlement/Frame_Bronze.webp'); }
+.settleAvatar {
+  position: absolute;
+  left: 20.9%;
+  top: 24.3%;
+  width: 58.5%;
+  aspect-ratio: 1;
   border-radius: 50%;
-  background: #ff5a5a;
-  box-shadow: 0 0 6px rgba(255, 90, 90, 0.8);
-  margin-right: 0.4rem;
-  align-self: center;
-  animation: offlinePulse 1.4s ease-in-out infinite;
+  object-fit: cover;
+  background: #3a0606;
 }
-@keyframes offlinePulse {
-  50% { opacity: 0.45; }
+.settleName {
+  position: absolute;
+  left: 50%;
+  top: 84.6%;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  max-width: 82%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 2.7cqw;
+  font-weight: 700;
+  color: #5a2a00;
 }
+.settleWinRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  margin-top: 1.3cqw;
+}
+.settleLabel {
+  font-size: 3.1cqw;
+  font-weight: 800;
+  color: #ffd54a;
+}
+.settleValue {
+  display: grid;
+  place-items: center;
+  width: 14.5cqw;
+  height: 5cqw;
+  background: url('/dragon-vs-tiger/settlement/Value_Box.webp') center / 100% 100% no-repeat;
+  font-size: 3.2cqw;
+  font-weight: 800;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+.settleFooter {
+  position: absolute;
+  left: 2.4%;
+  width: 95.2%;
+  top: 78.2%;
+  height: 16.5%;
+  display: flex;
+  align-items: center;
+  gap: 3.5cqw;
+  padding: 0 6cqw 0 7.5cqw;
+  box-sizing: border-box;
+  background: #530000;
+}
+.settleMeRing {
+  position: relative;
+  flex-shrink: 0;
+  width: 15cqw;
+  aspect-ratio: 1;
+}
+.settleMeRing::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('/dragon-vs-tiger/settlement/Ring_Gold.webp') center / contain no-repeat;
+}
+.settleMeAvatar {
+  position: absolute;
+  inset: 7%;
+  width: 86%;
+  height: 86%;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #3a0606;
+}
+.settleMeName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 3.4cqw;
+  font-weight: 700;
+}
+.settleMeStats {
+  margin-left: auto;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 1.4cqw 2.4cqw;
+}
+
+/* ─── settings popup (Settings / My Invest / Game Rules) ─
+   Built on Popup_Blank (1392×1768: blue header, tab strip, white body).
+   Every position below is measured from Settings_Complete.webp, as a % of
+   the popup box; the other art is drawn at 1.5× the popup scale. */
+.setOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+  animation: settleFade 0.25s ease-out;
+}
+.setPanel {
+  position: relative;
+  container-type: inline-size;
+  width: min(88cqw, 28rem, calc(82cqh * 1392 / 1804));
+  aspect-ratio: 1392 / 1768;
+  background: url('/dragon-vs-tiger/settings/Popup_Blank.webp') center / 100% 100% no-repeat;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  animation: settlePop 0.32s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+/* The art already carries the word "Setting"; the text stays for screen readers. */
+.setTitle {
+  position: absolute;
+  left: 22.41%;
+  top: -2.04%;
+  width: 55.1%;
+  aspect-ratio: 1152 / 252;
+  background: url('/dragon-vs-tiger/settings/Title_Setting.webp') center / contain no-repeat;
+  color: transparent;
+  font-size: 0;
+  pointer-events: none;
+}
+.setClose {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  position: absolute;
+  left: 89.22%;
+  top: 1.47%;
+  width: 8.05%;
+  aspect-ratio: 1;
+  background: url('/dragon-vs-tiger/settings/Close.webp') center / contain no-repeat;
+  cursor: pointer;
+}
+.setClose:active { transform: scale(0.9); }
+
+.setTabs {
+  position: absolute;
+  left: 1.72%;
+  right: 1.79%;
+  top: 13.24%;
+  height: 7.24%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.15%;
+}
+.setTab {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: url('/dragon-vs-tiger/settings/Tab_Inactive.webp') center / 100% 100% no-repeat;
+  color: #fff;
+  font: inherit;
+  font-size: 4.3cqw;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  padding-top: 1.2cqw;
+}
+.setTabActive {
+  background-image: url('/dragon-vs-tiger/settings/Tab_Active.webp');
+  color: #2e2b5f;
+  font-weight: 700;
+}
+
+/* White body of Popup_Blank: x 22–1370, y 362–1747. */
+.setContent {
+  position: absolute;
+  left: 1.58%;
+  right: 1.58%;
+  top: 20.48%;
+  bottom: 1.24%;
+  border-radius: 0 0 4.5cqw 4.5cqw;
+  overflow: hidden;
+}
+.setRows { position: absolute; inset: 0; }
+.setRow {
+  position: absolute;
+  left: 3.71%;
+  width: 92.58%;
+  height: 13.28%;
+  background: url('/dragon-vs-tiger/settings/Row_Background.webp') center / 100% 100% no-repeat;
+}
+.setRow:nth-child(1) { top: 5.19%; }
+.setRow:nth-child(2) { top: 21.07%; }
+.setIcon {
+  position: absolute;
+  left: 4%;
+  top: 50%;
+  width: 7.37%;
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+.setIconSound { background-image: url('/dragon-vs-tiger/settings/Speaker.webp'); }
+.setIconMusic { background-image: url('/dragon-vs-tiger/settings/Music.webp'); }
+.setSlider {
+  position: absolute;
+  left: 13.86%;
+  width: 82.93%;
+  top: 0;
+  bottom: 0;
+  touch-action: none;
+  cursor: pointer;
+  outline: none;
+}
+.setSlider:focus-visible .setTrack { box-shadow: 0 0 0 2px #ffb300; }
+.setTrack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 32.6%;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: url('/dragon-vs-tiger/settings/Slider_Track.webp') center / 100% 100% no-repeat;
+}
+/* Fill art sits 6px inside the 1036×60 track; it ends under the knob centre. */
+.setFill {
+  position: absolute;
+  left: 0.58%;
+  top: 10%;
+  bottom: 10%;
+  width: max(0%, calc(var(--v) - 0.58%));
+  border-radius: 999px;
+  background: url('/dragon-vs-tiger/settings/Slider_Fill.webp') left center / 100% 100% no-repeat;
+}
+/* Knob centre = value; clamped so it never hangs off either end. */
+.setKnob {
+  position: absolute;
+  left: clamp(8.69%, var(--v), 91.31%);
+  top: 50%;
+  width: 17.37%;
+  aspect-ratio: 270 / 114;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  background: url('/dragon-vs-tiger/settings/Slider_Knob.webp') center / contain no-repeat;
+  color: #fff;
+  font-size: 3.4cqw;
+  font-weight: 800;
+  text-shadow: 0 1px 1px rgba(150, 60, 0, 0.55);
+  pointer-events: none;
+}
+.setVersion {
+  position: absolute;
+  right: 2.6%;
+  bottom: 1.4%;
+  color: #8a8a96;
+  font-size: 2.4cqw;
+}
+
+/* My Invest / Game Rules scroll inside the white body. */
+.setScroll {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.setEmpty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3cqw;
+  align-items: center;
+  justify-content: center;
+  color: #6b6b7a;
+  font-size: 3.8cqw;
+}
+.setRetry {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 1.6cqw 5cqw;
+  background: linear-gradient(180deg, #ffc21a, #f07400);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+/* My Invest: one card per round (reference: time + round, then a grey box
+   with the Bet line and the Win line). */
+.invList {
+  display: flex;
+  flex-direction: column;
+  gap: 3.6cqw;
+  padding: 3cqw 3.4cqw 6cqw;
+}
+.invHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 0.6cqw 1.2cqw;
+  color: #3a3d5c;
+  font-size: 3.4cqw;
+  font-variant-numeric: tabular-nums;
+}
+.invBox {
+  display: flex;
+  flex-direction: column;
+  gap: 2.4cqw;
+  padding: 2.6cqw 4.4cqw;
+  border-radius: 1.8cqw;
+  background: #dddce8;
+}
+.invLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 3.2cqw;
+  row-gap: 1.6cqw;
+  min-height: 6.8cqw;
+  color: #3a3d5c;
+  font-size: 3.9cqw;
+  font-variant-numeric: tabular-nums;
+}
+.invLabel {
+  min-width: 7.6cqw;
+}
+.invAmt {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.2cqw;
+}
+/* Square side tiles: gold rim, side colour, art inside. */
+.invIcon {
+  width: 6.8cqw;
+  height: 6.8cqw;
+  border-radius: 1.2cqw;
+  box-shadow: 0 0 0 0.35cqw #e7b04e, 0 1px 2px rgba(0, 0, 0, 0.35);
+  flex: none;
+}
+.invIconDragon {
+  background:
+    url('/dragon-vs-tiger/settlement/Dragon.webp') center / 88% no-repeat,
+    linear-gradient(180deg, #c8361f, #6a0d07);
+}
+.invIconTiger {
+  background:
+    url('/dragon-vs-tiger/Tiger_Glow.webp') center / 104% no-repeat,
+    linear-gradient(180deg, #2457c4, #0b1f5c);
+}
+.invIconTie {
+  background:
+    url('/dragon-vs-tiger/Text_Tie.webp') center / 165% auto no-repeat,
+    linear-gradient(180deg, #a85d1d, #5a2a08);
+}
+/* Gold star coin (Coin.webp), sized by the text around it. */
+.coinIcon {
+  width: 1.05em;
+  height: 1.05em;
+  flex: none;
+  background: url('/dragon-vs-tiger/Coin.webp') center / contain no-repeat;
+}
+
+/* ─── ranking popup (players icon) ───────────────────── */
+/* Same frame as Setting, but all blue: Header over Panel_Blue. */
+.rankPanel {
+  background:
+    url('/dragon-vs-tiger/settings/Header.webp') center top / 100% auto no-repeat,
+    url('/dragon-vs-tiger/settings/Panel_Blue.webp') center / 100% 100% no-repeat;
+}
+/* Title_Blank with the title as live text (Setting has the word baked in). */
+.popTitle {
+  position: absolute;
+  left: 22.41%;
+  top: -2.04%;
+  width: 55.1%;
+  aspect-ratio: 1152 / 252;
+  display: grid;
+  place-items: center;
+  padding-bottom: 0.6cqw;
+  background: url('/dragon-vs-tiger/settings/Title_Blank.webp') center / contain no-repeat;
+  color: #fff;
+  font-size: 6.4cqw;
+  font-weight: 800;
+  text-shadow: 0 0.4cqw 0.6cqw rgba(0, 20, 80, 0.6);
+  pointer-events: none;
+}
+.rankBody {
+  position: absolute;
+  left: 3.6%;
+  right: 3.6%;
+  top: 12.6%;
+  bottom: 2.2%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.rankEmpty { color: rgba(255, 255, 255, 0.8); }
+.rankList {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 2cqw;
+  display: flex;
+  flex-direction: column;
+  gap: 2.1cqw;
+}
+/* Row: rank centred at 11cqw, avatar at 21cqw, name from 27cqw, coins
+   right-aligned (measured from the reference). */
+.rankRow {
+  display: grid;
+  /* Fixed coin column so the coin icons line up whatever the amount. */
+  grid-template-columns: 16cqw 10cqw minmax(0, 1fr) 27cqw;
+  align-items: center;
+  column-gap: 2.6cqw;
+  height: 14.4cqw;
+  padding: 0 3cqw;
+  border-radius: 2.6cqw;
+  background: rgba(16, 40, 110, 0.72);
+  color: #fff;
+  flex: none;
+}
+.rankNo {
+  text-align: center;
+  font-size: 5.2cqw;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rankAvatar {
+  width: 8.2cqw;
+  height: 8.2cqw;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #ccc;
+  box-shadow: 0 0 0 0.3cqw rgba(255, 255, 255, 0.85);
+  justify-self: center;
+}
+/* Names start right after the avatar even when they are Arabic (RTL). */
+.rankName {
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 3.5cqw;
+  font-weight: 500;
+}
+.rankCoins {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.9cqw;
+  font-size: 3.8cqw;
+  font-variant-numeric: tabular-nums;
+}
+
+
+.rules {
+  padding: 4.5cqw 6cqw 6cqw;
+  color: #2b2b33;
+  font-size: 3.9cqw;
+  line-height: 1.5;
+}
+.rules p { margin: 0 0 3.6cqw; }
 
 /* ─── toast ───────────────────────────────────────────── */
 .toast {

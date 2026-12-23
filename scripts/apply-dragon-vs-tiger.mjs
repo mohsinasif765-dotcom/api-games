@@ -31,11 +31,14 @@ const TENANTS = [
   { id: 'bfce3fac-f473-433b-bed7-8bc19515e2ce', label: 'local-test' },
 ];
 
-// Round rhythm matches the frontend: 15 s to place bets, 5 s card reveal.
+// Round rhythm matches the frontend: 22 s to place bets (the VS intro hides
+// the timer for its first ~2.5 s, so players see it count from 20), then a
+// 20 s reveal window. The reveal choreography (deal → flip → mascot → stamp)
+// runs ~6 s and the result then stays on screen; under ~8 s cuts the stamp off.
 // RTP biases toward the two x2 options; 97 leaves the house ~3% edge.
 const META = {
-  betting_seconds: 15,
-  spinning_seconds: 5,
+  betting_seconds: 22,
+  spinning_seconds: 20,
   rtp: 97,
   options: [
     { id: 'dragon', name: 'Dragon', multiplier: 2 },
