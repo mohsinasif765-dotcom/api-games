@@ -8,6 +8,7 @@
  *   and the game title. The pack's "SuperAce" title and its rules diagram that
  *   shows that name are not used: that name belongs to another company's game.
  * - From SuperAce_Rules/: the wild card and the rules popup diagrams.
+ * - From SuperAce_Splash/: the loading screen (art, blurred fill, loader bar).
  * - The background is cut in three: top (curtain), a felt band that stretches
  *   on tall phones, and bottom (rim + damask).
  *
@@ -180,6 +181,36 @@ for (const [file, name, w] of [
   ['PNG/Examples/All_Grids.png', 'rules-ways.webp', 760],
 ]) {
   await save(sharp(rules(file)).trim({ threshold: 1 }).resize({ width: w }), name);
+}
+
+// ─── splash (SuperAce_Splash/, no title in it): the art with soft edges (CSS
+// fills the rest of tall or wide screens with its green) and the loader bar.
+{
+  const SPLASH = path.join(SRC, 'SuperAce_Splash');
+  const art = path.join(SPLASH, 'SuperAce_Clean.png');
+  const { width: W, height: H } = await sharp(art).metadata();
+  // Alpha ramps to 0 over the outer 7% (top/bottom) and 8% (sides; phones
+  // crop 10% of each side anyway).
+  const fy = Math.round(H * 0.07);
+  const fx = Math.round(W * 0.08);
+  const alpha = Buffer.alloc(W * H);
+  const ease = (t) => (t >= 1 ? 1 : t * t * (3 - 2 * t));
+  for (let y = 0; y < H; y++) {
+    const ay = ease(Math.min(y, H - 1 - y) / fy);
+    for (let x = 0; x < W; x++) {
+      alpha[y * W + x] = Math.round(255 * ay * ease(Math.min(x, W - 1 - x) / fx));
+    }
+  }
+  const rgb = await sharp(art).removeAlpha().raw().toBuffer();
+  await save(
+    sharp(rgb, { raw: { width: W, height: H, channels: 3 } }).joinChannel(alpha, {
+      raw: { width: W, height: H, channels: 1 },
+    }),
+    'splash-art.webp',
+    80,
+  );
+  await save(sharp(path.join(SPLASH, 'Track.png')), 'splash-track.webp', 90);
+  await save(sharp(path.join(SPLASH, 'Fill.png')), 'splash-fill.webp', 90);
 }
 
 // ─── title: our own word mark ───────────────────────────────────────────────

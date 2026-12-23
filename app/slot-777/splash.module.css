@@ -1,0 +1,99 @@
+/*
+ * Splash: the pack's purple background (868×1088, a soft glow in the middle)
+ * covers the screen; our title sits above the middle and the pack's loader
+ * (track 1176×92 with its fill 1152×68 inset 12) near the bottom.
+ */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: #3a0d77 url('/slot-777/splash-bg.webp') center / cover no-repeat;
+  transition: opacity 0.42s ease;
+}
+.out {
+  opacity: 0;
+  pointer-events: none;
+}
+.glow {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: min(120vw, 760px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background:
+    repeating-conic-gradient(from 0deg, rgba(255, 220, 140, 0.09) 0deg 4deg, transparent 4deg 12deg),
+    radial-gradient(circle, rgba(255, 90, 200, 0.35), transparent 62%);
+  mask-image: radial-gradient(circle, #000 20%, transparent 68%);
+  -webkit-mask-image: radial-gradient(circle, #000 20%, transparent 68%);
+  animation: turn 24s linear infinite;
+}
+@keyframes turn {
+  to {
+    rotate: 360deg;
+  }
+}
+.title {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: min(84vw, 560px);
+  aspect-ratio: 1294 / 300;
+  translate: -50% -50%;
+  background: url('/slot-777/title.webp') center / contain no-repeat;
+  filter: drop-shadow(0 6px 14px rgba(30, 0, 60, 0.6));
+  animation:
+    titleIn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 0.1s backwards,
+    bob 2.8s ease-in-out 0.8s infinite;
+}
+@keyframes titleIn {
+  from {
+    opacity: 0;
+    scale: 0.5;
+  }
+}
+@keyframes bob {
+  50% {
+    translate: -50% calc(-50% - 6px);
+  }
+}
+.load {
+  position: absolute;
+  left: 50%;
+  bottom: max(15%, calc(env(safe-area-inset-bottom, 0px) + 48px));
+  width: min(70vw, 440px);
+  translate: -50% 0;
+}
+.track {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1176 / 92;
+  background: url('/slot-777/loader-track.webp') center / 100% 100% no-repeat;
+}
+.fillArea {
+  position: absolute;
+  left: 1.02%;
+  top: 13%;
+  width: 97.96%;
+  height: 73.9%;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.fillArea span {
+  display: block;
+  height: 100%;
+  min-width: 4%;
+  border-radius: 99px;
+  background: url('/slot-777/loader-fill.webp') left center / auto 100% no-repeat;
+  transition: width 0.25s ease-out;
+}
+.pct {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  translate: 0 -50%;
+  font: 700 clamp(12px, 3.4vw, 18px) / 1 -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(40, 0, 80, 0.7);
+}

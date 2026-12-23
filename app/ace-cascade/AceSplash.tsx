@@ -1,12 +1,19 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { preload } from 'react-dom';
 import styles from './splash.module.css';
 
 const FADE_MS = 420;
 
-/** Loading screen: title over a fan of cards, gold loader bar. */
+/**
+ * Loading screen: the pack's splash art (SuperAce_Splash, no title in it) on a
+ * matching green sunburst for taller or wider screens, and its blue loader bar.
+ */
 export function AceSplash({ progress, visible }: { progress: number; visible: boolean }) {
+  // Ask for the art before the stylesheet asks for it.
+  preload('/ace-cascade/splash-art.webp', { as: 'image', fetchPriority: 'high' });
+
   const [mounted, setMounted] = useState(true);
   useEffect(() => {
     if (visible) return;
@@ -17,18 +24,23 @@ export function AceSplash({ progress, visible }: { progress: number; visible: bo
   const pct = Math.max(0, Math.min(100, Math.round(progress)));
   return (
     <div className={`${styles.splash} ${visible ? '' : styles.out}`} aria-hidden={!visible}>
-      <div className={styles.fan} aria-hidden>
-        <i style={{ backgroundImage: 'url(/ace-cascade/card-queen.webp)', ['--a' as string]: '-24deg' }} />
-        <i style={{ backgroundImage: 'url(/ace-cascade/card-king-g.webp)', ['--a' as string]: '-8deg' }} />
-        <i style={{ backgroundImage: 'url(/ace-cascade/card-wild.webp)', ['--a' as string]: '8deg' }} />
-        <i style={{ backgroundImage: 'url(/ace-cascade/card-ace.webp)', ['--a' as string]: '24deg' }} />
+      <div className={styles.art}>
+        <div
+          className={styles.load}
+          role="progressbar"
+          aria-label="Loading"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct}
+        >
+          <div className={styles.track}>
+            <div className={styles.fillArea}>
+              <span style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+          <div className={styles.pct}>Loading....... {pct}%</div>
+        </div>
       </div>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className={styles.title} src="/ace-cascade/title.webp" alt="Ace Cascade" />
-      <div className={styles.bar}>
-        <span style={{ width: `${pct}%` }} />
-      </div>
-      <div className={styles.pct}>Loading {pct}%</div>
     </div>
   );
 }

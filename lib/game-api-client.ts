@@ -285,6 +285,18 @@ export async function fetchTodayStats(slug: string) {
   );
 }
 
+/** Player's settled totals in one game since local midnight, or since the local 1st of this month. */
+export async function fetchPeriodStats(slug: string, period: 'day' | 'month') {
+  const since = new Date();
+  since.setHours(0, 0, 0, 0);
+  if (period === 'month') since.setDate(1);
+  return gameApiFetch<TodayStats>(
+    `/games/${encodeURIComponent(slug)}/today?since=${encodeURIComponent(since.toISOString())}${
+      period === 'month' ? '&period=month' : ''
+    }`,
+  );
+}
+
 export type RevenueRankRow = {
   rank: number;
   playerId: string;

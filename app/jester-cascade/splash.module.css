@@ -1,0 +1,113 @@
+/*
+ * Splash background is 1145×1374 with soft top and side edges; it stands on
+ * the bottom of the screen (its coin pile on the edge) at up to 125% of the
+ * screen width, and a matching green sunburst fills the rest. Ray centre in
+ * the art: (572, 560). Hat, title and loader are placed in art percentages;
+ * the loader is the pack's track 1300×100 with its fill 1276×76 inset 12.
+ */
+.splash {
+  --vh: 100vh;
+  --aw: min(125vw, calc(var(--vh) * 1145 / 1374));
+  /* Ray centre, from the screen top. */
+  --cy: calc(var(--vh) - var(--aw) * 0.7109);
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background:
+    repeating-conic-gradient(from 0deg at 50% var(--cy), rgba(255, 255, 200, 0.07) 0deg 3deg, transparent 3deg 10deg),
+    radial-gradient(circle var(--aw) at 50% var(--cy), #c8f51a 0%, #7ddc05 14%, #34b002 30%, #0e8c01 46%, #047400 66%, #035c00 100%);
+  background-color: #036a00;
+  transition: opacity 0.42s ease;
+}
+@supports (height: 100dvh) {
+  .splash {
+    --vh: 100dvh;
+  }
+}
+.out {
+  opacity: 0;
+  pointer-events: none;
+}
+.art {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: var(--aw);
+  aspect-ratio: 1145 / 1374;
+  translate: -50% 0;
+  background: url('/jester-cascade/splash-bg.webp') center / 100% 100% no-repeat;
+  animation: artIn 0.6s ease-out backwards;
+}
+@keyframes artIn {
+  from { opacity: 0; scale: 1.04; }
+}
+.hat {
+  position: absolute;
+  left: 27.25%;
+  top: 14.5%;
+  width: 45.4%;
+  aspect-ratio: 640 / 582;
+  background: url('/jester-cascade/splash-hat.webp') center / contain no-repeat;
+  filter: drop-shadow(0 calc(var(--aw) * 0.012) calc(var(--aw) * 0.012) rgba(0, 60, 0, 0.45));
+  animation:
+    hatIn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 0.1s backwards,
+    bob 2.6s ease-in-out 0.8s infinite;
+}
+@keyframes hatIn {
+  from { opacity: 0; scale: 0.4; translate: 0 calc(var(--aw) * 0.08); }
+}
+@keyframes bob {
+  50% { translate: 0 calc(var(--aw) * -0.012); rotate: -1.5deg; }
+}
+.title {
+  position: absolute;
+  left: 12.4%;
+  top: 45.5%;
+  width: 75.2%;
+  aspect-ratio: 900 / 297;
+  background: url('/jester-cascade/title.webp') center / contain no-repeat;
+  animation: titleIn 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) 0.35s backwards;
+}
+@keyframes titleIn {
+  from { opacity: 0; scale: 1.6; }
+}
+.load {
+  --bw: min(calc(var(--aw) * 0.885), 92vw);
+  position: absolute;
+  left: 50%;
+  top: 86%;
+  width: var(--bw);
+  height: calc(var(--bw) * 100 / 1300);
+  translate: -50% 0;
+  background: url('/jester-cascade/loader-track.webp') center / 100% 100% no-repeat;
+}
+.fillArea {
+  position: absolute;
+  left: calc(var(--bw) * 12 / 1300);
+  top: calc(var(--bw) * 12 / 1300);
+  width: calc(var(--bw) * 1276 / 1300);
+  height: calc(var(--bw) * 76 / 1300);
+  border-radius: calc(var(--bw) * 38 / 1300);
+  overflow: hidden;
+}
+/* The fill keeps its full size and is cut on the right, like the pack. */
+.fillArea span {
+  display: block;
+  height: 100%;
+  background: url('/jester-cascade/loader-fill.webp') left center / calc(var(--bw) * 1276 / 1300) 100% no-repeat;
+  transition: width 0.25s ease-out;
+}
+.pct {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  font-size: calc(var(--bw) * 0.042);
+  font-weight: 800;
+  color: #fff;
+  -webkit-text-stroke: calc(var(--bw) * 0.004) #1a3a6a;
+  paint-order: stroke fill;
+}
