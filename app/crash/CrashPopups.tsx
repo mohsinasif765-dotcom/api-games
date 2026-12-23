@@ -20,19 +20,18 @@ import {
  */
 
 export type PanelTab = 'settings' | 'invest' | 'rule';
-export type CrashPopup = PanelTab | 'winners' | 'players' | 'trend';
+export type CrashPopup = PanelTab | 'winners' | 'players' | 'round';
 
 const AVATAR = '/dragon-vs-tiger/Avatar.webp';
 const fmt = (n: number) => Math.floor(n).toLocaleString('en-US');
 const fmtX = (m: number) => `${m.toFixed(2)}X`;
 
-export function chipTone(m: number): 'gold' | 'blue' | 'green' {
-  if (m >= 10) return 'gold';
+/** Result colours: green under 2X, blue 2X+, orange 10X+ (jackpot zone). */
+export function chipTone(m: number): 'orange' | 'blue' | 'green' {
+  if (m >= 10) return 'orange';
   if (m >= 2) return 'blue';
   return 'green';
 }
-const toneClass = (m: number) =>
-  chipTone(m) === 'gold' ? styles.chipGold : chipTone(m) === 'blue' ? styles.chipBlue : styles.chipGreen;
 
 function useEscape(onClose: () => void) {
   useEffect(() => {
@@ -106,7 +105,7 @@ function Pennant({
   );
 }
 
-/** Jackpot winners: who shared the pool, newest first. */
+/** Jackpot winners (from the jackpot plate): who shared the pool, newest first. */
 export function LuckyWinnerPopup({ onClose, slug }: { onClose: () => void; slug: string }) {
   const [rows, setRows] = useState<JackpotWinner[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -124,7 +123,7 @@ export function LuckyWinnerPopup({ onClose, slug }: { onClose: () => void; slug:
   }, [slug, attempt]);
 
   return (
-    <Pennant title="LUCKY WINNER" columns={['Rewards', 'Invest', 'Type', 'Luck Winner']} onClose={onClose}>
+    <Pennant title="JACKPOT" columns={['Rewards', 'Invest', 'Type', 'Luck Winner']} onClose={onClose}>
       {failed ? (
         <div className={styles.penEmptySmall}>
           Could not load winners
@@ -205,40 +204,74 @@ export function PlayersPopup({
   );
 }
 
-/** Last crash points and how often each band came up. */
-export function TrendPopup({ onClose, history }: { onClose: () => void; history: number[] }) {
-  const list = history.slice(0, 20);
-  const n = list.length || 1;
-  const bands = [
-    { label: '<2X', tone: styles.chipGreen, count: list.filter((m) => m < 2).length },
-    { label: '2X+', tone: styles.chipBlue, count: list.filter((m) => m >= 2 && m < 10).length },
-    { label: '10X+', tone: styles.chipGold, count: list.filter((m) => m >= 10).length },
-  ];
+/** After the blast: who took out in this round (the reference's Lucky Winner). */
+export function RoundWinnersPopup({ onClose, rows }: { onClose: () => void; rows: RoundBetRow[] }) {
   return (
-    <Pennant title="TREND" onClose={onClose}>
-      {list.length === 0 ? (
-        <div className={styles.penEmpty}>No rounds yet</div>
+    <Pennant title="LUCKY WINNER" columns={['Rewards', 'Invest', 'Type', 'Luck Winner']} onClose={onClose}>
+      {rows.length === 0 ? (
+        <div className={styles.penEmpty}>No winners</div>
       ) : (
-        <>
-          <div className={styles.trendStats}>
-            {bands.map((b) => (
-              <div key={b.label} className={styles.trendStat}>
-                <span className={`${styles.chip} ${b.tone}`}>{b.label}</span>
-                <b>{Math.round((b.count / n) * 100)}%</b>
-              </div>
-            ))}
-          </div>
-          <p className={styles.trendNote}>Last {list.length} rounds, newest first</p>
-          <div className={styles.trendGrid}>
-            {list.map((m, i) => (
-              <span key={i} className={`${styles.chip} ${toneClass(m)}`}>
-                {fmtX(m)}
+        rows.map((r, i) => (
+          <div key={i} className={`${styles.penRow} ${r.me ? styles.penMe : ''}`}>
+            <span className={styles.penGold}>{fmt(r.payout)}</span>
+            <span>{fmt(r.amount)}</span>
+            <span className={styles.penCyan}>{r.cashoutMult != null ? fmtX(r.cashoutMult) : '—'}</span>
+            <span className={styles.penWho}>
+              <Avatar src={r.avatarUrl} />
+              <span className={styles.penName} dir="auto">
+                {r.username}
               </span>
-            ))}
+            </span>
           </div>
-        </>
+        ))
       )}
     </Pennant>
+  );
+}
+
+const ROAD_COLS = 26;
+const ROAD_ROWS = 5;
+type Tone = ReturnType<typeof chipTone>;
+const DOT: Record<Tone, string> = {
+  green: styles.dotGreen,
+  blue: styles.dotBlue,
+  orange: styles.dotOrange,
+};
+
+/**
+ * Previous results as a "big road": oldest → newest, left → right; a run of
+ * the same colour goes down its column (5 deep), a new colour starts the next
+ * column. Shows the newest 26 columns.
+ */
+export function bigRoad(newestFirst: number[], rows = ROAD_ROWS, cols = ROAD_COLS): Tone[][] {
+  const columns: Tone[][] = [];
+  for (let i = newestFirst.length - 1; i >= 0; i--) {
+    const t = chipTone(newestFirst[i]);
+    const last = columns[columns.length - 1];
+    if (last && last[0] === t && last.length < rows) last.push(t);
+    else columns.push([t]);
+  }
+  return columns.slice(-cols);
+}
+
+/** Drop-down under the result strip (the trend arrow). */
+export function TrendRoad({ history }: { history: number[] }) {
+  const cols = bigRoad(history);
+  const cells: React.ReactNode[] = [];
+  for (let ci = 0; ci < ROAD_COLS; ci++) {
+    for (let ri = 0; ri < ROAD_ROWS; ri++) {
+      const t = cols[ci]?.[ri];
+      cells.push(
+        <span key={`${ci}:${ri}`} className={styles.roadCell}>
+          {t && <i className={`${styles.dot} ${DOT[t]}`} />}
+        </span>,
+      );
+    }
+  }
+  return (
+    <div className={styles.road} role="dialog" aria-label="Previous results">
+      <div className={styles.roadGrid}>{cells}</div>
+    </div>
   );
 }
 

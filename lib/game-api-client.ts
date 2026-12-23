@@ -197,9 +197,9 @@ export async function fetchGameRound(slug: string, timeoutMs?: number) {
 }
 
 /** Tenant's last finished round winners, newest first (result strip). */
-export async function fetchRecentResults(slug: string) {
+export async function fetchRecentResults(slug: string, limit?: number) {
   return gameApiFetch<{ results: string[] }>(
-    `/games/${encodeURIComponent(slug)}/results`,
+    `/games/${encodeURIComponent(slug)}/results${limit ? `?limit=${limit}` : ''}`,
     { timeoutMs: 6000 },
   );
 }

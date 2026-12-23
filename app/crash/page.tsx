@@ -23,26 +23,24 @@ import {
   type GameLiveSnapshot,
 } from '@/lib/gameGateway';
 import {
-  X_TICKS,
-  Y_TICKS,
   chartGeom,
   drawAxes,
   drawCurve,
   drawFlame,
   explode,
-  fmtStepLabel,
   stepParticles,
   xOf,
-  xStepFor,
+  xRangeFor,
   yOf,
-  yStepFor,
+  yRangeFor,
   type Particle,
 } from './chart';
 import {
   LuckyWinnerPopup,
   PlayersPopup,
+  RoundWinnersPopup,
   TabPanel,
-  TrendPopup,
+  TrendRoad,
   chipTone,
   type CrashPopup,
   type PanelTab,
@@ -60,14 +58,20 @@ const CHIPS = [
   { value: 10000, label: '10K', img: '/crash/Fuel_10K.webp', off: '/crash/Fuel_10K_Empty.webp' },
   { value: 100000, label: '100K', img: '/crash/Fuel_100K.webp', off: '/crash/Fuel_100K_Empty.webp' },
 ] as const;
-const HISTORY_MAX = 20;
+/** Crash points kept (newest first): 9 in the strip, the rest for the trend road. */
+const HISTORY_MAX = 100;
 /** Multiplier chips that fit in the strip (reference: nine). */
 const STRIP = 9;
 /** Red_Rocket.webp: the nose points this many degrees above horizontal… */
 const ART_DEG = 24;
 /** …and the nozzle sits here (fraction of the art's width / height). */
 const NOZZLE = { x: 0.245, y: 0.59 };
-const ROCKET_W_U = 130;
+const ROCKET_W_U = 250;
+/** Rocket body centre (fraction of the art), where the explosion goes. */
+const BODY = { x: 0.55, y: 0.42 };
+/** Heading kept between these angles above horizontal (degrees). */
+const MIN_DEG = 18;
+const MAX_DEG = 45;
 const ROCKET_RATIO = 320 / 512;
 
 /** Auto Take steps: 1.1–2 by 0.1, 2.5–10 by 0.5, 15–100 by 5. */
@@ -170,6 +174,10 @@ export default function CrashPage() {
   const [popup, setPopup] = useState<CrashPopup | null>(null);
   const [jackpotWin, setJackpotWin] = useState<number | null>(null);
   const [takers, setTakers] = useState<Taker[]>([]);
+  const [roundWin, setRoundWin] = useState<{ roundId: string; rows: RoundBetRow[] } | null>(null);
+  /** The newest result chip stays hidden until the spark lands on it. */
+  const [sparkWait, setSparkWait] = useState(false);
+  const [trendOpen, setTrendOpen] = useState(false);
 
   const clockRef = useRef(new ClockSync());
   const roundRef = useRef<Round | null>(null);
@@ -187,12 +195,18 @@ export default function CrashPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rocketRef = useRef<HTMLImageElement | null>(null);
   const boomRef = useRef<HTMLImageElement | null>(null);
-  const multRef = useRef<HTMLDivElement | null>(null);
+  const historyRef = useRef<HTMLDivElement | null>(null);
+  /** Blast spot of the last crash we watched (chart px) and its round. */
+  const blastAtRef = useRef<{ roundId: string; x: number; y: number } | null>(null);
+  const sparkLayerRef = useRef<HTMLDivElement | null>(null);
+  /** Round whose result chip waits for the spark to land. */
+  const sparkForRef = useRef<string | null>(null);
+  const blastBlobRef = useRef<Blob | null>(null);
+  const blastUrlRef = useRef<string | null>(null);
+  const multRef = useRef<HTMLElement | null>(null);
   const countRef = useRef<HTMLSpanElement | null>(null);
   const progFillRef = useRef<HTMLDivElement | null>(null);
   const takeAmtRef = useRef<HTMLSpanElement | null>(null);
-  const yLabRefs = useRef<Array<HTMLSpanElement | null>>([]);
-  const xLabRefs = useRef<Array<HTMLSpanElement | null>>([]);
 
   useEffect(() => {
     roundRef.current = round;
@@ -222,7 +236,7 @@ export default function CrashPage() {
   const syncHistory = useCallback((delayMs: number) => {
     if (historyTimer.current != null) window.clearTimeout(historyTimer.current);
     historyTimer.current = window.setTimeout(async () => {
-      const res = await fetchRecentResults(SLUG);
+      const res = await fetchRecentResults(SLUG, HISTORY_MAX);
       if (!res.ok || !res.data.results?.length) return;
       if (phaseOf(roundRef.current) === 'flying') return;
       const next = res.data.results.map(Number).filter(Number.isFinite).slice(0, HISTORY_MAX);
@@ -246,11 +260,107 @@ export default function CrashPage() {
     if (fresh.length === 0) return;
     for (const m of fresh) seen.add(m.round_id);
     const total = fresh.reduce((s, m) => s + m.amount, 0);
+    setPopup((p) => (p === 'round' ? null : p));
     setJackpotWin(total);
     sfx.jackpot();
     window.setTimeout(() => setJackpotWin(null), 4200);
     void refreshBalance();
   }, [refreshBalance]);
+
+  /**
+   * After the round's winners popup: a spark flies from the blast spot up to
+   * the newest chip in the history strip, which pops in when it lands.
+   * Runs once per crash; any caller after the first is a no-op.
+   */
+  const launchSpark = useCallback(() => {
+    const rid = sparkForRef.current;
+    if (!rid) return;
+    sparkForRef.current = null;
+    const from = blastAtRef.current;
+    const chart = chartRef.current;
+    const layer = sparkLayerRef.current;
+    const chip = historyRef.current?.querySelector<HTMLElement>('[data-slot="0"]');
+    if (!from || from.roundId !== rid || !chart || !layer || !chip) {
+      setSparkWait(false);
+      return;
+    }
+    const lr = layer.getBoundingClientRect();
+    const cr = chart.getBoundingClientRect();
+    const tr = chip.getBoundingClientRect();
+    const u = cr.width / 868;
+    const x0 = cr.left - lr.left + from.x;
+    const y0 = cr.top - lr.top + from.y;
+    const x1 = tr.left - lr.left + tr.width / 2;
+    const y1 = tr.top - lr.top + tr.height / 2;
+    // Rise first, then sweep across to the chip.
+    const cx = x0 + (x1 - x0) * 0.15;
+    const cy = y1 + (y0 - y1) * 0.12;
+    const N = 18;
+    const path: Array<[number, number]> = [];
+    for (let i = 0; i <= N; i++) {
+      const k = i / N;
+      const a = (1 - k) * (1 - k);
+      const b = 2 * (1 - k) * k;
+      const c = k * k;
+      path.push([a * x0 + b * cx + c * x1, a * y0 + b * cy + c * y1]);
+    }
+    const DUR = 720;
+    const made: HTMLElement[] = [];
+    // Head + a tail of smaller, fainter copies a few ms behind it: a streak.
+    const TAIL = 12;
+    for (let j = TAIL; j >= 0; j--) {
+      const el = document.createElement('span');
+      el.className = j === 0 ? `${styles.spark} ${styles.sparkHead}` : styles.spark;
+      const size = (j === 0 ? 46 : 30 * (1 - j / (TAIL + 3))) * u;
+      el.style.width = el.style.height = `${size}px`;
+      el.style.marginLeft = el.style.marginTop = `${-size / 2}px`;
+      layer.appendChild(el);
+      made.push(el);
+      const op = j === 0 ? 1 : 0.85 * (1 - j / (TAIL + 1));
+      el.animate(
+        path.map(([x, y], i) => ({
+          transform: `translate(${x}px, ${y}px) scale(${i === 0 ? 0.3 : i === N ? 0.7 : 1})`,
+          opacity: i === 0 ? 0 : i === N ? 0 : op,
+        })),
+        { duration: DUR, delay: j * 16, easing: 'cubic-bezier(0.5, 0, 0.6, 1)', fill: 'both' },
+      );
+    }
+    sfx.spark();
+    window.setTimeout(() => made.forEach((el) => el.remove()), DUR + TAIL * 16 + 40);
+    window.setTimeout(() => {
+      setSparkWait(false);
+      sfx.land();
+      const ring = document.createElement('span');
+      ring.className = styles.sparkRing;
+      const size = 90 * u;
+      ring.style.width = ring.style.height = `${size}px`;
+      ring.style.left = `${x1 - size / 2}px`;
+      ring.style.top = `${y1 - size / 2}px`;
+      layer.appendChild(ring);
+      ring
+        .animate(
+          [
+            { transform: 'scale(0.2)', opacity: 1 },
+            { transform: 'scale(1.25)', opacity: 0 },
+          ],
+          { duration: 520, easing: 'ease-out' },
+        )
+        .finished.then(
+          () => ring.remove(),
+          () => ring.remove(),
+        );
+      historyRef.current
+        ?.querySelector<HTMLElement>('[data-slot="0"]')
+        ?.animate(
+          [
+            { transform: 'scale(1.55)', filter: 'brightness(2.2)' },
+            { transform: 'scale(0.92)', filter: 'brightness(1.2)', offset: 0.6 },
+            { transform: 'scale(1)', filter: 'brightness(1)' },
+          ],
+          { duration: 460, easing: 'ease-out' },
+        );
+    }, DUR - 30);
+  }, []);
 
   /** Every round update (socket push, poll, boot) goes through here. */
   const applyRound = useCallback(
@@ -271,6 +381,12 @@ export default function CrashPage() {
         cashingRef.current = false;
         setRoundBets(null);
         if (next.status === 'betting') {
+          // The round's winners popup closes shortly after betting opens;
+          // if it never opened, the spark goes then.
+          window.setTimeout(() => {
+            setPopup((p) => (p === 'round' ? null : p));
+            window.setTimeout(launchSpark, 200);
+          }, 1500);
           syncHistory(1200);
           void refreshBalance();
           // The previous round has just settled: pool and jackpot shares.
@@ -280,6 +396,27 @@ export default function CrashPage() {
 
       if (next.winner_result && crashSeenRef.current !== next.id) {
         crashSeenRef.current = next.id;
+        // Watched it fly → after the blast, show who won this round.
+        const watched =
+          !!prev && prev.id === next.id && prev.status === 'spinning' && !prev.winner_result;
+        if (watched) {
+          // Its chip in the strip waits for the spark.
+          sparkForRef.current = next.id;
+          setSparkWait(true);
+        }
+        if (watched && getStoredApiKey()) {
+          const rid = next.id;
+          window.setTimeout(async () => {
+            const res = await fetchRoundBets(SLUG, rid);
+            if (!res.ok || roundRef.current?.id !== rid) return;
+            const rows = res.data.rows
+              .filter((x) => x.cashoutMult != null)
+              .sort((a, b) => b.payout - a.payout);
+            setRoundWin({ roundId: rid, rows });
+            setTrendOpen(false);
+            setPopup((p) => (p == null ? 'round' : p));
+          }, 1100);
+        }
         const point = Number(next.winner_result);
         if (Number.isFinite(point)) setHistory((h) => [point, ...h].slice(0, HISTORY_MAX));
         const my = mineRef.current;
@@ -297,8 +434,19 @@ export default function CrashPage() {
       roundRef.current = next;
       setRound(next);
     },
-    [refreshBalance, syncHistory, syncJackpot],
+    [launchSpark, refreshBalance, syncHistory, syncJackpot],
   );
+
+  // The winners popup closing (button, backdrop or auto) sends the spark.
+  const popupWasRef = useRef<CrashPopup | null>(null);
+  useEffect(() => {
+    const was = popupWasRef.current;
+    popupWasRef.current = popup;
+    if (was === 'round' && popup !== 'round') {
+      const id = window.setTimeout(launchSpark, 180);
+      return () => window.clearTimeout(id);
+    }
+  }, [popup, launchSpark]);
 
   // ─── boot ────────────────────────────────────────────────────
   useEffect(() => {
@@ -533,14 +681,27 @@ export default function CrashPage() {
     setAutoVal((v) => stepAuto(v, dir));
   };
 
+  // The blast WebP plays once and browsers share one animation clock per
+  // image URL, so each crash gets a fresh object URL to restart it.
+  useEffect(() => {
+    let alive = true;
+    fetch('/crash/blast.webp')
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => {
+        if (alive && b) blastBlobRef.current = b;
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      if (blastUrlRef.current) URL.revokeObjectURL(blastUrlRef.current);
+    };
+  }, []);
+
   // ─── frame loop: chart, rocket, multiplier, countdown, take ──
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
-    let dispY = 0.1;
-    let dispX = 1;
-    let shownY = -1;
-    let shownX = -1;
+    let headT = 0;
     let tilt = 0;
     let exploded: string | null = null;
     let flewFor: string | null = null;
@@ -549,7 +710,28 @@ export default function CrashPage() {
     let countText = '';
     let takeText = '';
     const parts: Particle[] = [];
-    let puffAcc = 0;
+    let blastHide = 0;
+
+    /** Animated blast (1.5 s, plays once) centred on (x, y) in chart px. */
+    const playBlast = (x: number, y: number, size: number) => {
+      const img = boomRef.current;
+      if (!img) return;
+      const blob = blastBlobRef.current;
+      if (blastUrlRef.current) URL.revokeObjectURL(blastUrlRef.current);
+      blastUrlRef.current = blob ? URL.createObjectURL(blob) : null;
+      img.src = blastUrlRef.current ?? `/crash/blast.webp?t=${Date.now()}`;
+      img.style.width = `${size}px`;
+      img.style.height = `${size}px`;
+      img.style.left = `${x - size / 2}px`;
+      img.style.top = `${y - size / 2}px`;
+      img.style.transition = 'none';
+      img.style.opacity = '1';
+      window.clearTimeout(blastHide);
+      blastHide = window.setTimeout(() => {
+        img.style.transition = 'opacity 0.3s';
+        img.style.opacity = '0';
+      }, 1350);
+    };
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
@@ -572,79 +754,56 @@ export default function CrashPage() {
       c.setTransform(dpr, 0, 0, dpr, 0, 0);
       c.clearRect(0, 0, W, H);
       const g = chartGeom(W, H);
-      drawAxes(c, g);
-
       const r = roundRef.current;
       const ph = phaseOf(r);
       const m0 = metaRef.current;
       const serverNow = clockRef.current.serverNow();
       const launch = r?.betting_ends_at ? Date.parse(r.betting_ends_at) : NaN;
+      const tMax = Math.log(m0.maxMult) / m0.growth;
 
-      let t = 0;
-      let m = 1;
+      // Head time: follows the clock while flying; after the crash it settles
+      // on the crash point (the client may have run a few frames past it).
       if (ph === 'flying' && Number.isFinite(launch)) {
-        t = Math.max(0, (serverNow - launch) / 1000);
-        t = Math.min(t, Math.log(m0.maxMult) / m0.growth);
-        m = Math.exp(m0.growth * t);
+        // Local clock carries the flight; drift from the server estimate is
+        // eased in and never runs it backwards (clock resyncs were jolts).
+        const target = Math.min(tMax, Math.max(0, (serverNow - launch) / 1000));
+        if (flewFor !== r?.id || Math.abs(target - headT) > 1) headT = target;
+        else {
+          const err = target - headT;
+          headT = Math.min(tMax, headT + Math.max(0, dt + err * (1 - Math.exp(-dt / 0.3))));
+        }
       } else if (ph === 'crashed' && r) {
-        m = Math.max(1, Number(r.winner_result) || 1);
-        t = Math.log(m) / m0.growth;
+        const tc = Math.log(Math.max(1, Number(r.winner_result) || 1)) / m0.growth;
+        if (flewFor !== r.id) headT = tc;
+        else headT += (tc - headT) * (1 - Math.exp(-dt / 0.08));
+      } else {
+        headT = 0;
       }
-
-      // Axis scale: nice steps, eased so the zoom-out is smooth.
-      const yT = ph === 'flying' || ph === 'crashed' ? yStepFor(m) : 0.1;
-      const xT = ph === 'flying' || ph === 'crashed' ? xStepFor(t) : 1;
-      const k = 1 - Math.exp(-dt / 0.22);
-      dispY += (yT - dispY) * k;
-      dispX += (xT - dispX) * k;
-      if (Math.abs(yT - dispY) < 1e-4) dispY = yT;
-      if (Math.abs(xT - dispX) < 1e-4) dispX = xT;
-      if (yT !== shownY) {
-        shownY = yT;
-        yLabRefs.current.forEach((el, i) => {
-          if (el) el.textContent = fmtStepLabel(1 + (i + 1) * yT);
-        });
-      }
-      if (xT !== shownX) {
-        shownX = xT;
-        xLabRefs.current.forEach((el, i) => {
-          if (el) el.textContent = `${(i + 1) * xT}s`;
-        });
-      }
+      const t = headT;
+      const m = Math.exp(m0.growth * t);
+      // Continuous view: no step jumps, the rocket settles and the chart shrinks under it.
+      const xr = xRangeFor(t);
+      const yr = yRangeFor(m);
+      drawAxes(c, g, xr, yr);
 
       const rocket = rocketRef.current;
-      const shown = floor2(m);
+      const shown = ph === 'crashed' && r ? Number(r.winner_result) || 1 : floor2(m);
       if (ph === 'flying' || ph === 'crashed') {
-        drawCurve(c, g, m0.growth, t, dispX, dispY, ph === 'crashed');
-        const hx = xOf(g, t, dispX);
-        const hy = yOf(g, m, dispY);
-        // Heading = curve tangent on screen.
-        const vx = g.xSp / dispX;
-        const vy = -(g.ySp / dispY) * m0.growth * m;
-        const dir = Math.atan2(vy, vx);
+        drawCurve(c, g, m0.growth, t, xr, yr, ph === 'crashed');
+        const hx = xOf(g, t, xr);
+        const hy = yOf(g, m, yr);
+        // Heading = curve tangent on screen, kept between MIN_DEG and MAX_DEG.
+        const vx = g.pw / xr;
+        const vy = -(g.ph / yr) * m0.growth * m;
+        const lo = (-MAX_DEG * Math.PI) / 180;
+        const hi = (-MIN_DEG * Math.PI) / 180;
+        const dir = Math.min(hi, Math.max(lo, Math.atan2(vy, vx)));
         const want = dir + (ART_DEG * Math.PI) / 180;
-        tilt += (want - tilt) * (1 - Math.exp(-dt / 0.12));
+        tilt += (want - tilt) * (1 - Math.exp(-dt / 0.15));
 
         if (ph === 'flying') {
           flewFor = r?.id ?? null;
           drawFlame(c, hx, hy, tilt - (ART_DEG * Math.PI) / 180, g.u, now / 1000);
-          // Smoke puffs from the nozzle.
-          puffAcc += dt;
-          while (puffAcc > 0.045) {
-            puffAcc -= 0.045;
-            const back = dir + Math.PI + (Math.random() - 0.5) * 0.5;
-            parts.push({
-              x: hx,
-              y: hy,
-              vx: Math.cos(back) * 60 * g.u,
-              vy: Math.sin(back) * 60 * g.u,
-              life: 0,
-              max: 0.7,
-              size: (4 + Math.random() * 4) * g.u,
-              color: 'rgba(255,190,240,0.35)',
-              glow: false,
-            });
-          }
           if (rocket) {
             const w = ROCKET_W_U * g.u;
             const h = w * ROCKET_RATIO;
@@ -658,23 +817,17 @@ export default function CrashPage() {
           // Blow up only if we watched it fly (not when opened mid-pause).
           if (r && exploded !== r.id && flewFor === r.id) {
             exploded = r.id;
-            explode(parts, hx, hy, g.u);
+            // Blast at the rocket's body, not at the nozzle.
+            const w = ROCKET_W_U * g.u;
+            const h = w * ROCKET_RATIO;
+            const ox = (BODY.x - NOZZLE.x) * w;
+            const oy = (BODY.y - NOZZLE.y) * h;
+            const bx = hx + ox * Math.cos(tilt) - oy * Math.sin(tilt);
+            const by = hy + ox * Math.sin(tilt) + oy * Math.cos(tilt);
+            blastAtRef.current = { roundId: r.id, x: bx, y: by };
+            explode(parts, bx, by, g.u * 1.2);
             sfx.crash();
-            const boom = boomRef.current;
-            if (boom) {
-              const size = 150 * g.u;
-              boom.style.width = `${size}px`;
-              boom.style.left = `${hx - size / 2}px`;
-              boom.style.top = `${hy - size / 2}px`;
-              boom.animate(
-                [
-                  { transform: 'scale(0.2) rotate(0deg)', opacity: 1 },
-                  { transform: 'scale(1.1) rotate(25deg)', opacity: 1, offset: 0.35 },
-                  { transform: 'scale(1.3) rotate(40deg)', opacity: 0 },
-                ],
-                { duration: 900, easing: 'ease-out' },
-              );
-            }
+            playBlast(bx, by, 270 * g.u);
           }
         }
       } else if (rocket) {
@@ -682,7 +835,7 @@ export default function CrashPage() {
       }
       stepParticles(c, parts, dt);
 
-      // Big multiplier.
+      // Payout box multiplier.
       const mt = ph === 'flying' || ph === 'crashed' ? `${shown.toFixed(2)}X` : '';
       if (mt !== multText && multRef.current) {
         multText = mt;
@@ -730,7 +883,10 @@ export default function CrashPage() {
       }
     };
     raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(blastHide);
+    };
   }, []);
 
   const onBack = () => {
@@ -796,8 +952,8 @@ export default function CrashPage() {
           <span className={`${styles.triangle} ${styles.triangleR}`} aria-hidden />
         </header>
 
-        {/* ─── last crash points ─── */}
-        <div className={styles.history} aria-label="Recent results">
+        {/* ─── last crash points: newest on the right, next to the trend arrow ─── */}
+        <div className={styles.history} aria-label="Recent results" ref={historyRef}>
           {Array.from({ length: STRIP }, (_, i) => {
             const m = history[i];
             if (m == null) return <span key={i} className={styles.histSlot} />;
@@ -806,9 +962,10 @@ export default function CrashPage() {
               <span
                 key={i}
                 className={`${styles.chip} ${styles.histChip} ${
-                  tone === 'gold' ? styles.chipGold : tone === 'blue' ? styles.chipBlue : styles.chipGreen
-                }`}
-                style={{ left: `calc(${28 + i * 85.8} * var(--u))` }}
+                  tone === 'orange' ? styles.chipOrange : tone === 'blue' ? styles.chipBlue : styles.chipGreen
+                } ${i === 0 && sparkWait ? styles.chipWait : ''}`}
+                style={{ left: `calc(${28 + (STRIP - 1 - i) * 85.8} * var(--u))` }}
+                data-slot={i}
               >
                 {m.toFixed(2)}X
               </span>
@@ -816,45 +973,41 @@ export default function CrashPage() {
           })}
           <button
             type="button"
-            className={styles.trendBtn}
-            aria-label="Trend"
-            onClick={() => setPopup('trend')}
+            className={`${styles.trendBtn} ${trendOpen ? styles.trendBtnOn : ''}`}
+            aria-label="Previous results"
+            aria-expanded={trendOpen}
+            onClick={() => {
+              if (!trendOpen) syncHistory(0);
+              setTrendOpen((o) => !o);
+            }}
           />
+          {trendOpen && (
+            <>
+              <div className={styles.roadCatch} onPointerDown={() => setTrendOpen(false)} />
+              <TrendRoad history={history} />
+            </>
+          )}
         </div>
 
         {/* ─── flight chart ─── */}
         <div className={`${styles.chart} ${styles[`ph_${phase}`]}`} ref={chartRef}>
           <canvas className={styles.canvas} ref={canvasRef} aria-hidden />
-          {Array.from({ length: Y_TICKS }, (_, i) => (
-            <span
-              key={`y${i}`}
-              className={styles.yLab}
-              style={{ ['--i' as string]: i + 1 }}
-              ref={(el) => {
-                yLabRefs.current[i] = el;
-              }}
-            >
-              {fmtStepLabel(1 + (i + 1) * 0.1)}
-            </span>
-          ))}
-          {Array.from({ length: X_TICKS }, (_, i) => (
-            <span
-              key={`x${i}`}
-              className={styles.xLab}
-              style={{ left: `calc(${80 + (i + 1) * 69.3} * var(--u))` }}
-              ref={(el) => {
-                xLabRefs.current[i] = el;
-              }}
-            >
-              {i + 1}s
-            </span>
-          ))}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className={styles.rocket} src="/crash/Red_Rocket.webp" alt="" ref={rocketRef} draggable={false} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className={styles.boom} src="/crash/pop/Explosion.webp" alt="" ref={boomRef} draggable={false} />
-          <div className={styles.mult} ref={multRef} aria-live="off" />
-          {phase === 'crashed' && <div className={styles.crashedTag}>Crashed</div>}
+          <img className={styles.boom} alt="" ref={boomRef} draggable={false} />
+          <div className={styles.payout} aria-live="off">
+            <b
+              ref={(el) => {
+                multRef.current = el;
+              }}
+            />
+            <span>{phase === 'crashed' ? 'Crashed' : 'Payout'}</span>
+          </div>
+          <span className={styles.payoutGuide} aria-hidden />
+          <div className={styles.flyCount} aria-label="Took out / players">
+            <b>{cashedCount}</b>/{players}
+          </div>
 
           <div className={styles.takers} aria-hidden>
             {takers.map((tk) => (
@@ -1006,7 +1159,9 @@ export default function CrashPage() {
         />
       )}
       {popup === 'winners' && <LuckyWinnerPopup onClose={closePopup} slug={SLUG} />}
-      {popup === 'trend' && <TrendPopup onClose={closePopup} history={history} />}
+      {popup === 'round' && roundWin && (
+        <RoundWinnersPopup onClose={closePopup} rows={roundWin.rows} />
+      )}
       {popup === 'players' && (
         <PlayersPopup
           onClose={closePopup}
@@ -1015,6 +1170,7 @@ export default function CrashPage() {
           cashed={cashedCount}
         />
       )}
+      <div className={styles.sparkLayer} ref={sparkLayerRef} aria-hidden />
     </div>
   );
 }

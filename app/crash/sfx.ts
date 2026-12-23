@@ -101,6 +101,13 @@ export const sfx = {
     noise(0.7, { gain: 0.22, from: 1600, to: 120 });
     tone(110, 0.45, { type: 'sawtooth', gain: 0.05, slideTo: 40 });
   },
+  /** Spark rising from the blast to the history strip. */
+  spark: () => tone(520, 0.6, { type: 'sine', gain: 0.035, slideTo: 1560 }),
+  /** Spark lands on the new result chip. */
+  land: () => {
+    tone(1568, 0.14, { type: 'triangle', gain: 0.05 });
+    tone(2093, 0.22, { type: 'triangle', gain: 0.035, at: 0.06 });
+  },
   jackpot: () => {
     [784, 988, 1175, 1568].forEach((f, i) =>
       tone(f, 0.22, { type: 'triangle', gain: 0.06, at: i * 0.11 }),
