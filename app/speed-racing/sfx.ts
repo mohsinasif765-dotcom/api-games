@@ -1,26 +1,68 @@
 /**
- * Speed Racing sounds (Web Audio). Effects are synthesized: chip clicks, an
- * engine roar for the race car, the stop and a win jingle. Music is the racing loop already in /sounds/car (Bounty Racing),
- * decoded once and looped without a gap. Settings has separate Sound and
- * Music volumes (0–100). Browsers allow audio only after a user gesture, so
- * the context is made on first use.
+ * Speed Racing sounds: the same files and moments as Bounty Racing.
+ *  - bet.mp3            a chip is placed
+ *  - car/start.mp3      betting opens
+ *  - car/stop-ready-go  betting closes ("stop… ready… go": the car starts on "go")
+ *  - car/spin.mp3       looped while the car races
+ *  - car/win.mp3        the result lands
+ * Music is car/bg-loop.mp3 while betting is open, stopped for the race.
+ *
+ * Everything plays through Web Audio, decoded once, so a tap sounds at once
+ * and the music loops without a gap. Settings has separate Sound and Music
+ * volumes (0–100). Browsers allow audio only after a user gesture: the files
+ * are fetched at load and decoded on the first tap.
  */
 
-const MUSIC_URL = '/sounds/car/bg-loop.mp3';
+const FILES = {
+  bet: '/sounds/bet.mp3',
+  start: '/sounds/car/start.mp3',
+  stop: '/sounds/car/stop-ready-go.mp3',
+  spin: '/sounds/car/spin.mp3',
+  win: '/sounds/car/win.mp3',
+  music: '/sounds/car/bg-loop.mp3',
+} as const;
+type Name = keyof typeof FILES;
 /** Exact loop length of bg-loop.mp3 (its end is crossfaded into its start). */
 const MUSIC_LOOP_SECS = 228659 / 44100;
+/** Bounty Racing restarts spin.mp3 at 0.2 s when it ends. */
+const SPIN_LOOP_FROM = 0.2;
+/** A sound still decoding after this long is dropped, not played late. */
+const MAX_LATE_MS = 400;
+
+type Clip = { buffer: AudioBuffer; start: number };
 
 let ctx: AudioContext | null = null;
 let sfxBus: GainNode | null = null;
 let musicBus: GainNode | null = null;
 let soundVol = 0.8;
 let musicVol = 0.5;
-let musicBuf: Promise<AudioBuffer | null> | null = null;
-let musicSrc: AudioBufferSourceNode | null = null;
+const bytes = new Map<Name, Promise<ArrayBuffer | null>>();
+const clips = new Map<Name, Promise<Clip | null>>();
 let musicWanted = false;
-let engine: { osc: OscillatorNode; osc2: OscillatorNode; g: GainNode } | null = null;
+let musicNode: { src: AudioBufferSourceNode; g: GainNode } | null = null;
+let musicGen = 0;
+let spinNode: { src: AudioBufferSourceNode; g: GainNode } | null = null;
+let spinGen = 0;
 
-function audio(): AudioContext | null {
+function fetchBytes(name: Name): Promise<ArrayBuffer | null> {
+  let p = bytes.get(name);
+  if (!p) {
+    p = fetch(FILES[name])
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .catch(() => null);
+    bytes.set(name, p);
+  }
+  return p;
+}
+
+/** Start downloading every file (no audio context needed yet). */
+export function preloadSounds() {
+  if (typeof window === 'undefined') return;
+  for (const n of Object.keys(FILES) as Name[]) void fetchBytes(n);
+}
+
+/** Opens audio; only called from a tap (sfx.unlock), as browsers require. */
+function openAudio(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   if (!ctx) {
     const C =
@@ -33,7 +75,7 @@ function audio(): AudioContext | null {
       sfxBus.gain.value = soundVol;
       sfxBus.connect(ctx.destination);
       musicBus = ctx.createGain();
-      musicBus.gain.value = musicVol * 0.6;
+      musicBus.gain.value = musicVol;
       musicBus.connect(ctx.destination);
     } catch {
       return null;
@@ -43,164 +85,154 @@ function audio(): AudioContext | null {
   return ctx;
 }
 
+function clip(name: Name): Promise<Clip | null> {
+  let p = clips.get(name);
+  if (!p) {
+    const a = ctx;
+    if (!a) return Promise.resolve(null);
+    p = fetchBytes(name)
+      // decodeAudioData detaches its input: decode a copy.
+      .then((data) => (data ? a.decodeAudioData(data.slice(0)) : null))
+      .then((buffer) => {
+        if (!buffer) return null;
+        // Some decoders keep the MP3 encoder delay as leading silence: skip it.
+        const ch = buffer.getChannelData(0);
+        const max = Math.min(ch.length, Math.floor(buffer.sampleRate * 0.1));
+        let i = 0;
+        while (i < max && Math.abs(ch[i]) < 1e-4) i += 1;
+        return { buffer, start: i >= max ? 0 : i / buffer.sampleRate };
+      })
+      .catch(() => null);
+    p.then((c) => {
+      if (!c) clips.delete(name);
+    });
+    clips.set(name, p);
+  }
+  return p;
+}
+
+function play(name: Name, vol: number) {
+  // Silent until the first tap opens audio (a sound queued earlier would
+  // play late, on that tap), as in Bounty Racing.
+  if (!ctx || soundVol === 0) return;
+  const asked = performance.now();
+  void clip(name).then((c) => {
+    const a = ctx;
+    if (!c || !a || !sfxBus || performance.now() - asked > MAX_LATE_MS) return;
+    const src = a.createBufferSource();
+    src.buffer = c.buffer;
+    const g = a.createGain();
+    g.gain.value = vol;
+    src.connect(g).connect(sfxBus);
+    src.start(0, c.start);
+  });
+}
+
+function fadeOut(node: { src: AudioBufferSourceNode; g: GainNode }, secs: number) {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  node.g.gain.cancelScheduledValues(t);
+  node.g.gain.setValueAtTime(node.g.gain.value, t);
+  node.g.gain.linearRampToValueAtTime(0, t + secs);
+  try {
+    node.src.stop(t + secs + 0.02);
+  } catch {
+    /* already stopped */
+  }
+}
+
+function startMusic() {
+  if (musicNode || !musicWanted || musicVol === 0 || !ctx) return;
+  const gen = ++musicGen;
+  void clip('music').then((c) => {
+    const a = ctx;
+    if (!c || !a || !musicBus || gen !== musicGen || musicNode || !musicWanted || musicVol === 0) return;
+    const src = a.createBufferSource();
+    src.buffer = c.buffer;
+    src.loop = true;
+    src.loopStart = c.start;
+    src.loopEnd = Math.min(c.buffer.duration, c.start + MUSIC_LOOP_SECS);
+    const g = a.createGain();
+    const t = a.currentTime;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(1, t + 0.3);
+    src.connect(g).connect(musicBus);
+    src.start(t, c.start);
+    musicNode = { src, g };
+  });
+}
+
+function stopMusic() {
+  musicGen += 1;
+  if (!musicNode) return;
+  fadeOut(musicNode, 0.3);
+  musicNode = null;
+}
+
 export function setVolumes(sound: number, music: number) {
   soundVol = Math.max(0, Math.min(1, sound / 100));
   musicVol = Math.max(0, Math.min(1, music / 100));
   if (sfxBus) sfxBus.gain.value = soundVol;
-  if (musicBus) musicBus.gain.value = musicVol * 0.6;
+  if (musicBus) musicBus.gain.value = musicVol;
   if (musicVol === 0) stopMusic();
-  else if (musicWanted && !musicSrc) void startMusic();
-}
-
-function tone(
-  freq: number,
-  dur: number,
-  opts: { type?: OscillatorType; gain?: number; at?: number; slideTo?: number } = {},
-) {
-  const a = audio();
-  if (!a || !sfxBus || soundVol === 0) return;
-  const t0 = a.currentTime + (opts.at ?? 0);
-  const osc = a.createOscillator();
-  const g = a.createGain();
-  osc.type = opts.type ?? 'sine';
-  osc.frequency.setValueAtTime(freq, t0);
-  if (opts.slideTo) osc.frequency.exponentialRampToValueAtTime(opts.slideTo, t0 + dur);
-  const peak = opts.gain ?? 0.2;
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(peak, t0 + 0.008);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(g).connect(sfxBus);
-  osc.start(t0);
-  osc.stop(t0 + dur + 0.02);
-}
-
-function noise(dur: number, opts: { gain?: number; at?: number; freq?: number; q?: number } = {}) {
-  const a = audio();
-  if (!a || !sfxBus || soundVol === 0) return;
-  const t0 = a.currentTime + (opts.at ?? 0);
-  const len = Math.max(1, Math.floor(a.sampleRate * dur));
-  const buf = a.createBuffer(1, len, a.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-  const src = a.createBufferSource();
-  src.buffer = buf;
-  const f = a.createBiquadFilter();
-  f.type = 'bandpass';
-  f.frequency.value = opts.freq ?? 2400;
-  f.Q.value = opts.q ?? 1.2;
-  const g = a.createGain();
-  g.gain.value = opts.gain ?? 0.25;
-  src.connect(f).connect(g).connect(sfxBus);
-  src.start(t0);
+  else startMusic();
 }
 
 export const sfx = {
-  /** Unlock audio on the first tap (and start music if it is on). */
+  /** First tap: open audio, decode the sounds, start the music if wanted. */
   unlock() {
-    audio();
-    musicWanted = true;
-    if (musicVol > 0 && !musicSrc) void startMusic();
+    if (!openAudio()) return;
+    for (const n of Object.keys(FILES) as Name[]) void clip(n);
+    startMusic();
   },
+  /** A chip is placed. */
   chip() {
-    noise(0.05, { freq: 3800, q: 2.5, gain: 0.35 });
-    tone(1900, 0.06, { type: 'triangle', gain: 0.12, at: 0.01 });
+    play('bet', 0.9);
   },
-  select() {
-    tone(1200, 0.05, { type: 'square', gain: 0.05 });
-  },
-  refuse() {
-    tone(220, 0.16, { type: 'sawtooth', gain: 0.08, slideTo: 150 });
-  },
-  /** "START SELECTION": a rising whoosh. */
+  /** Betting opens. */
   start() {
-    noise(0.9, { freq: 900, q: 0.7, gain: 0.3 });
-    tone(220, 0.9, { type: 'sawtooth', gain: 0.06, slideTo: 880 });
+    play('start', 0.9);
   },
-  /** Engine roar for the race; follows the car's throttle (0–1). */
-  engine(speed: number) {
-    const a = audio();
-    if (!a || !sfxBus || soundVol === 0) return;
-    if (!engine) {
-      const osc = a.createOscillator();
-      const osc2 = a.createOscillator();
+  /** Betting closes: "stop… ready… go". */
+  stop() {
+    play('stop', 0.95);
+  },
+  /** The car races: spin.mp3 loops until spinOff. */
+  spinOn() {
+    if (spinNode || soundVol === 0 || !ctx) return;
+    const gen = ++spinGen;
+    void clip('spin').then((c) => {
+      const a = ctx;
+      if (!c || !a || !sfxBus || gen !== spinGen || spinNode) return;
+      const src = a.createBufferSource();
+      src.buffer = c.buffer;
+      src.loop = true;
+      src.loopStart = c.start + SPIN_LOOP_FROM;
+      src.loopEnd = c.buffer.duration;
       const g = a.createGain();
-      const lp = a.createBiquadFilter();
-      osc.type = 'sawtooth';
-      osc2.type = 'square';
-      lp.type = 'lowpass';
-      lp.frequency.value = 900;
-      g.gain.value = 0.0001;
-      osc.connect(lp);
-      osc2.connect(lp);
-      lp.connect(g).connect(sfxBus);
-      osc.start();
-      osc2.start();
-      engine = { osc, osc2, g };
-    }
-    const t = a.currentTime;
-    const f = 55 + speed * 95;
-    engine.osc.frequency.setTargetAtTime(f, t, 0.08);
-    engine.osc2.frequency.setTargetAtTime(f * 0.5, t, 0.08);
-    engine.g.gain.setTargetAtTime(0.035 + speed * 0.05, t, 0.1);
+      g.gain.value = 0.9;
+      src.connect(g).connect(sfxBus);
+      src.start(0, c.start);
+      spinNode = { src, g };
+    });
   },
-  engineOff() {
-    if (!engine || !ctx) return;
-    const e = engine;
-    engine = null;
-    const t = ctx.currentTime;
-    e.g.gain.setTargetAtTime(0.0001, t, 0.15);
-    e.osc.stop(t + 0.8);
-    e.osc2.stop(t + 0.8);
+  spinOff() {
+    spinGen += 1;
+    if (!spinNode) return;
+    fadeOut(spinNode, 0.15);
+    spinNode = null;
   },
-  /** The light stops on the winner. */
-  land() {
-    tone(523, 0.18, { type: 'triangle', gain: 0.2 });
-    tone(784, 0.3, { type: 'triangle', gain: 0.18, at: 0.1 });
+  /** The result lands. */
+  win() {
+    play('win', 0.9);
   },
-  /** Win jingle; bigger wins ring longer. */
-  win(mult: number) {
-    const notes = mult >= 10 ? [523, 659, 784, 1047, 1319, 1568] : [523, 659, 784, 1047];
-    notes.forEach((f, i) => tone(f, 0.22, { type: 'triangle', gain: 0.16, at: i * 0.09 }));
-    tone(1568, 0.6, { type: 'sine', gain: 0.1, at: notes.length * 0.09 });
+  /** Music plays while betting is open (Bounty Racing's round music). */
+  music(on: boolean) {
+    musicWanted = on;
+    if (on) startMusic();
+    else stopMusic();
   },
 };
-
-async function loadMusic(a: AudioContext): Promise<AudioBuffer | null> {
-  try {
-    const res = await fetch(MUSIC_URL);
-    if (!res.ok) return null;
-    return await a.decodeAudioData(await res.arrayBuffer());
-  } catch {
-    return null;
-  }
-}
-
-async function startMusic() {
-  const a = audio();
-  if (!a || !musicBus || musicVol === 0 || musicSrc) return;
-  musicBuf ??= loadMusic(a);
-  const buf = await musicBuf;
-  if (!buf || musicSrc || musicVol === 0 || !musicWanted) return;
-  const src = a.createBufferSource();
-  src.buffer = buf;
-  src.loop = true;
-  src.loopStart = 0;
-  src.loopEnd = Math.min(MUSIC_LOOP_SECS, buf.duration);
-  src.connect(musicBus);
-  src.start();
-  musicSrc = src;
-}
-
-export function stopMusic() {
-  if (!musicSrc) return;
-  try {
-    musicSrc.stop();
-  } catch {
-    /* already stopped */
-  }
-  musicSrc.disconnect();
-  musicSrc = null;
-}
 
 /** Pause audio while the page is hidden (WebView in the background). */
 export function setHidden(hidden: boolean) {

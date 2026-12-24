@@ -1,0 +1,94 @@
+/*
+ * Splash: the pack's Splash_Art (1145 × 1374, no logo) covers the screen; our
+ * title sits where the pack's logo goes (lower middle) and the loader is the
+ * pack's track 790 × 68 with its fill 720 × 38 inset 35 / 15.
+ */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: #2a0c6e url('/neon-rave/splash-art.webp') center 30% / cover no-repeat;
+  transition: opacity 0.42s ease;
+}
+.splash::before {
+  content: '';
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(rgba(20, 4, 50, 0), rgba(20, 4, 50, 0.75) 70%);
+}
+.out {
+  opacity: 0;
+  pointer-events: none;
+}
+.title {
+  position: absolute;
+  left: 50%;
+  bottom: max(17%, calc(env(safe-area-inset-bottom, 0px) + 110px));
+  width: min(80vw, 520px);
+  aspect-ratio: 900 / 378;
+  translate: -50% 0;
+  background: url('/neon-rave/title.webp') center / contain no-repeat;
+  animation:
+    titleIn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 0.1s backwards,
+    flicker 4s steps(1) 1s infinite;
+}
+@keyframes titleIn {
+  from {
+    opacity: 0;
+    scale: 0.5;
+  }
+}
+@keyframes flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  91% {
+    opacity: 0.55;
+  }
+  93% {
+    opacity: 1;
+  }
+  95% {
+    opacity: 0.7;
+  }
+}
+.load {
+  position: absolute;
+  left: 50%;
+  bottom: max(7%, calc(env(safe-area-inset-bottom, 0px) + 40px));
+  width: min(86vw, 560px);
+  translate: -50% 0;
+}
+.track {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 790 / 68;
+  background: url('/neon-rave/loader-track.webp') center / 100% 100% no-repeat;
+}
+.fillArea {
+  position: absolute;
+  left: 4.43%;
+  top: 22%;
+  width: 91.14%;
+  height: 56%;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.fillArea span {
+  display: block;
+  height: 100%;
+  min-width: 3%;
+  border-radius: 99px;
+  background: url('/neon-rave/loader-fill.webp') left center / auto 100% no-repeat;
+  transition: width 0.25s ease-out;
+}
+.pct {
+  display: block;
+  margin-top: 8px;
+  text-align: center;
+  font: 700 clamp(12px, 3.4vw, 17px) / 1 -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  color: #fff;
+  text-shadow: 0 0 6px rgba(255, 60, 220, 0.9);
+}

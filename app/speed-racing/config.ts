@@ -101,10 +101,15 @@ export const CHIPS = [
 export const CHIP_Y = 956;
 export const CHIP_SIZE = 102;
 
-/** Race timeline inside the 12 s spinning phase (ms from its start). */
+/**
+ * Race timeline inside the 12 s spinning phase (ms from its start, which is
+ * when betting closes). Timed to Bounty Racing's stop-ready-go.mp3: "stop"
+ * at 0.1 s, "ready" at 1.8 s, "go" at 3.8 s.
+ */
 export const SPIN_MS = 12000;
-export const START_MS = 1400; // "START SELECTION" banner
-export const LAND_MS = 8000; // the selection light stops on the winner
+export const BANNER_MS = 2400; // "START SELECTION" banner (1.4 s, ends on "go")
+export const START_MS = 3800; // the car launches on "go"
+export const LAND_MS = 9600; // the car has left: the result shows
 export const RESULT_HOLD_MS = 3200; // result popup after the round is settled
 
 /** Car badge art per team (public/speed-racing/badge-*.webp). */

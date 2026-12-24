@@ -428,7 +428,7 @@
   top: calc(481 * var(--u));
   width: calc(630 * var(--u));
   height: calc(222 * var(--u));
-  animation: drive 6.6s linear var(--race-delay) both;
+  animation: drive var(--race-ms, 5.8s) linear var(--race-delay) both;
 }
 .carBody {
   position: absolute;

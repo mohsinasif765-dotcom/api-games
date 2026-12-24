@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import styles from './speed.module.css';
 import {
+  BANNER_MS,
   CHIPS,
   CHIP_SIZE,
   CHIP_Y,
@@ -29,7 +30,7 @@ import {
 } from './config';
 import { SpeedRacingSplash } from './SpeedRacingSplash';
 import { RankingPopup, ResultPopup, SettingsPopup, type RoundResult, type SettingsTab } from './SpeedRacingPopups';
-import { setHidden, setVolumes, sfx } from './sfx';
+import { preloadSounds, setHidden, setVolumes, sfx } from './sfx';
 import { bootstrapPlayerSession } from '@/lib/bootstrapPlayerSession';
 import { ClockSync } from '@/lib/clockSync';
 import {
@@ -204,6 +205,7 @@ export default function SpeedRacingPage() {
     /* eslint-enable react-hooks/set-state-in-effect */
     chipRef.current = p.chip;
     setVolumes(p.sound, p.music);
+    preloadSounds();
     const creep = window.setInterval(() => setProgress((x) => Math.min(90, x + 5)), 160);
     const minShow = new Promise((r) => window.setTimeout(r, 1200));
     (async () => {
@@ -234,7 +236,8 @@ export default function SpeedRacingPage() {
       cancelled = true;
       window.clearInterval(creep);
       document.removeEventListener('visibilitychange', onVis);
-      sfx.engineOff();
+      sfx.spinOff();
+      sfx.music(false);
     };
   }, [applyRound, setShownBalance, showToast]);
 
@@ -301,7 +304,7 @@ export default function SpeedRacingPage() {
         } else {
           const end = Date.parse(r.spinning_ends_at ?? r.round_ends_at ?? '');
           const el = Number.isFinite(end) ? now - (end - SPIN_MS) : LAND_MS;
-          ph = el < START_MS ? 'start' : el < LAND_MS ? 'race' : 'settle';
+          ph = el < BANNER_MS ? 'closed' : el < START_MS ? 'start' : el < LAND_MS ? 'race' : 'settle';
           raceEl = el - START_MS;
         }
       }
@@ -318,36 +321,22 @@ export default function SpeedRacingPage() {
   const roundId = round?.id ?? null;
   const winner = isTeam(round?.winner_result) ? (round!.winner_result as TeamId) : null;
 
-  // ─── race: the car is the spinner; the engine follows it ───────
+  // ─── race: the car is the spinner; spin.mp3 loops while it races ─
   useEffect(() => {
     if (phase !== 'race') return;
-    const r = roundRef.current;
-    const end = Date.parse(r?.spinning_ends_at ?? r?.round_ends_at ?? '');
-    if (!Number.isFinite(end)) return;
-    const raceStart = end - SPIN_MS + START_MS;
-    const T = LAND_MS - START_MS;
-    let raf = 0;
-    const frame = () => {
-      const x = (clock.current.serverNow() - raceStart) / T;
-      if (x >= 1) {
-        sfx.engineOff();
-        return;
-      }
-      // Revs up as the car rolls in, cruises, full throttle as it leaves.
-      const speed = x < 0.1 ? 0.3 + x * 5 : x > 0.86 ? 1 : 0.74 + 0.07 * Math.sin(x * 46);
-      sfx.engine(Math.min(1, speed));
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(raf);
-      sfx.engineOff();
-    };
+    sfx.spinOn();
+    return () => sfx.spinOff();
   }, [phase]);
 
-  // Banner whoosh.
+  // Bounty Racing's sounds: "start" when betting opens, "stop… ready… go"
+  // when it closes, round music only while betting is open.
+  const soundPhase = useRef<Phase>('loading');
   useEffect(() => {
-    if (phase === 'start') sfx.start();
+    const prev = soundPhase.current;
+    soundPhase.current = phase;
+    if (phase === 'betting' && prev !== 'betting') sfx.start();
+    if (phase === 'closed' && prev === 'betting') sfx.stop();
+    sfx.music(phase === 'betting');
   }, [phase]);
 
   // ─── settlement (once per round) ────────────────────────────────
@@ -356,14 +345,13 @@ export default function SpeedRacingPage() {
     if (settledFor.current === roundId) return;
     settledFor.current = roundId;
     setStrip((s) => [winner, ...s].slice(0, 20));
-    sfx.land();
+    sfx.win();
     const mine = stakesRef.current.roundId === roundId ? stakesRef.current.s : {};
     const win = payoutFor(mine, winner);
     if (win > 0) {
       // Paid when the round ends; show it now, re-sync next round.
       setShownBalance(balanceRef.current + win);
       setWinPop({ id: roundId, amount: win });
-      window.setTimeout(() => sfx.win(win / Math.max(1, sumStakes(mine))), 350);
       window.setTimeout(() => setWinPop((w) => (w?.id === roundId ? null : w)), 2600);
     }
   }, [phase, winner, roundId, setShownBalance]);
@@ -466,7 +454,6 @@ export default function SpeedRacingPage() {
       const r = roundRef.current;
       if (!r || phaseRef.current !== 'betting') {
         if (!opts.auto) {
-          sfx.refuse();
           showToast(phaseRef.current === 'betting' ? 'Wait for the next round' : 'Betting is closed — next round soon');
         }
         return false;
@@ -476,7 +463,6 @@ export default function SpeedRacingPage() {
         return false;
       }
       if (amount > balanceRef.current) {
-        sfx.refuse();
         showToast('Not enough coins');
         if (!opts.auto) void import('@/lib/flutter-bridge').then(({ openWallet }) => openWallet());
         return false;
@@ -515,7 +501,6 @@ export default function SpeedRacingPage() {
       if (!res.ok) {
         add(-amount);
         setShownBalance(balanceRef.current + amount);
-        if (!opts.auto) sfx.refuse();
         showToast(res.error || 'Bet refused');
         if (res.status === 402) void import('@/lib/flutter-bridge').then(({ openWallet }) => openWallet());
         return false;
@@ -566,7 +551,6 @@ export default function SpeedRacingPage() {
 
   const toggleAuto = useCallback(() => {
     sfx.unlock();
-    sfx.select();
     const next = !autoRef.current;
     if (next && sumStakes(lastStakes.current) === 0 && sumStakes(stakesRef.current.s) === 0) {
       showToast('Place a bet first — Auto Repeat repeats your last round');
@@ -586,7 +570,6 @@ export default function SpeedRacingPage() {
   const pickChip = useCallback(
     (i: number) => {
       sfx.unlock();
-      sfx.select();
       chipRef.current = i;
       setChipIdx(i);
       savePrefs({ chip: i });
@@ -743,7 +726,7 @@ export default function SpeedRacingPage() {
 
           {/* race overlay */}
           {racing && (
-            <div key={roundId ?? 'race'} className={styles.race} style={{ '--race-delay': `-${raceDelay}ms` } as CSSProperties}>
+            <div key={roundId ?? 'race'} className={styles.race} style={{ '--race-delay': `-${raceDelay}ms`, '--race-ms': `${LAND_MS - START_MS}ms` } as CSSProperties}>
               <i className={styles.speedLines} />
               <i className={styles.streaks}>
                 <b />
