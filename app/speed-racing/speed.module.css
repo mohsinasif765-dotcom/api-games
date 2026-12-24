@@ -348,43 +348,50 @@
   background-size: 100% 100%;
   background-repeat: no-repeat;
 }
-.highlight {
+/* The winner's track cell (the pack's Highlight art), blinking. The clip box
+   covers the track and is masked by the track art itself, shrunk 4 px, so the
+   cell never shows outside the track's border line (rounded corners too). */
+.cellClip {
   position: absolute;
-  left: calc(-27 * var(--u));
-  top: calc(-46 * var(--u));
+  left: calc(23 * var(--u));
+  top: calc(370 * var(--u));
+  width: calc(814 * var(--u));
+  height: calc(490 * var(--u));
+  pointer-events: none;
+  -webkit-mask: url('/speed-racing/track.webp') center / calc(100% - 8 * var(--u)) calc(100% - 8 * var(--u)) no-repeat;
+  mask: url('/speed-racing/track.webp') center / calc(100% - 8 * var(--u)) calc(100% - 8 * var(--u)) no-repeat;
+}
+.cell {
+  position: absolute;
   width: calc(204 * var(--u));
   height: calc(244 * var(--u));
   background: url('/speed-racing/highlight.webp') center / 100% 100% no-repeat;
   pointer-events: none;
-  z-index: 3;
-  filter: drop-shadow(0 0 calc(10 * var(--u)) #34d6ff);
+  filter: drop-shadow(0 0 calc(12 * var(--u)) #34d6ff);
+  animation: cellBlink 0.9s ease-in-out infinite;
 }
-.badgeLit .emblem {
-  scale: 1.1;
-  filter: brightness(1.25) drop-shadow(0 0 calc(14 * var(--u)) #34d6ff);
+.cellLow {
+  scale: 1 -1;
+}
+@keyframes cellBlink {
+  0%,
+  40% {
+    opacity: 1;
+  }
+  55%,
+  85% {
+    opacity: 0.3;
+  }
 }
 .badgeWon .emblem {
   background-image: url('/speed-racing/base-won.webp');
   animation: wonPulse 0.7s ease-in-out infinite alternate;
-}
-.badgeWon .highlight {
-  animation: glow 0.7s ease-in-out infinite alternate;
 }
 @keyframes wonPulse {
   to {
     scale: 1.14;
     filter: brightness(1.2) drop-shadow(0 0 calc(18 * var(--u)) #ffd23a);
   }
-}
-@keyframes glow {
-  to {
-    filter: drop-shadow(0 0 calc(22 * var(--u)) #34d6ff) brightness(1.3);
-  }
-}
-.badgeDim {
-  opacity: 0.45;
-  filter: saturate(0.5);
-  transition: opacity 0.3s;
 }
 
 /* race */
@@ -421,9 +428,203 @@
   top: calc(481 * var(--u));
   width: calc(630 * var(--u));
   height: calc(222 * var(--u));
+  animation: drive 6.6s linear var(--race-delay) both;
+}
+.carBody {
+  position: absolute;
+  inset: 0;
   background: url('/speed-racing/car-race.webp') center / contain no-repeat;
   filter: drop-shadow(0 calc(16 * var(--u)) calc(14 * var(--u)) rgba(0, 0, 0, 0.55));
-  animation: drive 6.6s linear var(--race-delay) both;
+}
+.carBody,
+.wheel {
+  animation: rumble 0.16s ease-in-out infinite alternate;
+}
+@keyframes rumble {
+  to {
+    translate: 0 calc(-1.5 * var(--u));
+  }
+}
+/* Neon wheels: a glow, a spinning rim of light and electric arcs around it.
+   Wheels in the car art (630 × 222): rear (75, 132) 60 × 95, front (304, 160)
+   72 × 110; each is a circle squashed to the wheel's ellipse. */
+.wheel {
+  position: absolute;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  mix-blend-mode: plus-lighter;
+}
+.wheelRear {
+  left: calc(27.5 * var(--u));
+  top: calc(84.5 * var(--u));
+  width: calc(95 * var(--u));
+  height: calc(95 * var(--u));
+  scale: 0.64 1;
+}
+.wheelFront {
+  left: calc(249 * var(--u));
+  top: calc(105 * var(--u));
+  width: calc(110 * var(--u));
+  height: calc(110 * var(--u));
+  scale: 0.66 1;
+}
+.wheel::before {
+  content: '';
+  position: absolute;
+  inset: -28%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(90, 225, 255, 0.8), rgba(90, 225, 255, 0.28) 60%, transparent);
+  animation: flicker 0.12s steps(2) infinite;
+}
+.wheel b {
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  background: conic-gradient(
+    rgba(120, 230, 255, 0.35) 0deg,
+    rgba(235, 253, 255, 1) 30deg,
+    rgba(120, 230, 255, 0.35) 70deg 120deg,
+    rgba(235, 253, 255, 1) 150deg,
+    rgba(120, 230, 255, 0.35) 190deg 240deg,
+    rgba(235, 253, 255, 1) 270deg,
+    rgba(120, 230, 255, 0.35) 310deg
+  );
+  -webkit-mask: radial-gradient(closest-side, transparent 52%, #000 60%, #000 90%, transparent 98%);
+  mask: radial-gradient(closest-side, transparent 52%, #000 60%, #000 90%, transparent 98%);
+  filter: drop-shadow(0 0 calc(4 * var(--u)) #7fe8ff);
+  animation: spin 0.24s linear infinite;
+}
+.wheel::after {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 40deg,
+    transparent 0deg 20deg,
+    rgba(120, 230, 255, 0.95) 28deg,
+    transparent 40deg 150deg,
+    rgba(220, 252, 255, 0.95) 160deg,
+    transparent 172deg 250deg,
+    rgba(120, 230, 255, 0.95) 262deg,
+    transparent 275deg
+  );
+  -webkit-mask: radial-gradient(closest-side, transparent 76%, #000 83%, #000 94%, transparent 100%);
+  mask: radial-gradient(closest-side, transparent 76%, #000 83%, #000 94%, transparent 100%);
+  filter: drop-shadow(0 0 calc(6 * var(--u)) #3cf);
+  animation: spin 0.5s linear infinite reverse;
+}
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes flicker {
+  50% {
+    opacity: 0.7;
+  }
+}
+/* Light trails behind the wheels and a glow under the car. */
+.trail {
+  position: absolute;
+  height: calc(10 * var(--u));
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, rgba(80, 215, 255, 0.55) 55%, rgba(215, 250, 255, 0.95));
+  filter: blur(calc(1.5 * var(--u))) drop-shadow(0 0 calc(8 * var(--u)) #2fd0ff);
+  transform-origin: right center;
+  mix-blend-mode: screen;
+  animation: trail 0.22s ease-in-out infinite alternate;
+}
+.trailRear {
+  left: calc(-260 * var(--u));
+  top: calc(172 * var(--u));
+  width: calc(325 * var(--u));
+}
+.trailFront {
+  left: calc(-40 * var(--u));
+  top: calc(207 * var(--u));
+  width: calc(335 * var(--u));
+}
+@keyframes trail {
+  from {
+    scale: 0.85 1;
+    opacity: 0.75;
+  }
+  to {
+    scale: 1.05 1.25;
+    opacity: 1;
+  }
+}
+.underglow {
+  position: absolute;
+  left: calc(30 * var(--u));
+  top: calc(165 * var(--u));
+  width: calc(590 * var(--u));
+  height: calc(70 * var(--u));
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(60, 200, 255, 0.55), rgba(60, 200, 255, 0.15) 65%, transparent);
+  animation: flicker 0.3s ease-in-out infinite;
+}
+/* Light streaks rushing past (the car drives right, so they fly left). */
+.streaks {
+  position: absolute;
+  left: 0;
+  top: calc(396 * var(--u));
+  width: calc(860 * var(--u));
+  height: calc(430 * var(--u));
+  overflow: hidden;
+  pointer-events: none;
+  animation: linesIn 0.35s ease-out var(--race-delay) backwards;
+}
+.streaks b {
+  position: absolute;
+  left: 100%;
+  width: calc(420 * var(--u));
+  height: calc(5 * var(--u));
+  border-radius: 99px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.95), rgba(110, 225, 255, 0.85) 25%, transparent);
+  filter: drop-shadow(0 0 calc(6 * var(--u)) #34d6ff);
+  rotate: -10deg;
+  animation: streak 0.8s linear infinite;
+}
+.streaks b:nth-child(1) {
+  top: 4%;
+  animation-delay: -0.1s;
+}
+.streaks b:nth-child(2) {
+  top: 20%;
+  height: calc(9 * var(--u));
+  animation-duration: 1.1s;
+  animation-delay: -0.5s;
+}
+.streaks b:nth-child(3) {
+  top: 38%;
+  width: calc(300 * var(--u));
+  animation-duration: 0.7s;
+  animation-delay: -0.3s;
+}
+.streaks b:nth-child(4) {
+  top: 60%;
+  width: calc(520 * var(--u));
+  height: calc(12 * var(--u));
+  animation-duration: 1.2s;
+  animation-delay: -0.8s;
+}
+.streaks b:nth-child(5) {
+  top: 76%;
+  animation-duration: 0.9s;
+  animation-delay: -0.2s;
+}
+.streaks b:nth-child(6) {
+  top: 90%;
+  width: calc(260 * var(--u));
+  animation-duration: 0.65s;
+  animation-delay: -0.45s;
+}
+@keyframes streak {
+  to {
+    translate: calc(-1450 * var(--u)) calc(255 * var(--u));
+  }
 }
 @keyframes drive {
   0% {
@@ -715,69 +916,76 @@
     translate: 0 -60%;
   }
 }
+/* ALL BIG / ALL SMALL: the pack's group art (badges, name and odds baked in).
+   When a covered team wins, its won art (bright border) blinks over it. */
 .group {
   position: absolute;
   top: calc(1068 * var(--u));
   width: calc(245 * var(--u));
   height: calc(147 * var(--u));
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  transition: scale 0.12s;
+}
+.group:active {
+  scale: 0.97;
+}
+.groupBig {
+  background-image: url('/speed-racing/group-big.webp');
+}
+.groupSmall {
+  background-image: url('/speed-racing/group-small.webp');
+}
+.group::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  opacity: 0;
+  pointer-events: none;
+}
+.groupBig::after {
+  background-image: url('/speed-racing/group-big-won.webp');
+}
+.groupSmall::after {
+  background-image: url('/speed-racing/group-small-won.webp');
+}
+.groupWon {
+  filter: drop-shadow(0 0 calc(10 * var(--u)) rgba(80, 210, 255, 0.75));
+}
+.groupWon::after {
+  animation: blink 0.9s ease-in-out infinite;
+}
+@keyframes blink {
+  0%,
+  40% {
+    opacity: 1;
+  }
+  55%,
+  85% {
+    opacity: 0.1;
+  }
 }
 .groupMine {
   left: calc(47.5 * var(--u));
-}
-.groupBase {
-  position: absolute;
-  left: 0;
-  top: calc(22 * var(--u));
-  width: calc(245 * var(--u));
-  height: calc(102 * var(--u));
-  background: url('/speed-racing/group.webp') center / 100% 100% no-repeat;
-  border-radius: calc(16 * var(--u));
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  padding-bottom: calc(12 * var(--u));
-  box-sizing: border-box;
-  gap: calc(4 * var(--u));
-  transition: scale 0.12s;
-}
-.group:active .groupBase {
-  scale: 0.96;
-}
-.groupBase b {
-  font-size: calc(21 * var(--u));
-  font-weight: 700;
-  white-space: nowrap;
-}
-.groupIcons .optIcon {
-  width: calc(42 * var(--u));
-  height: calc(42 * var(--u));
+  background-image: none;
 }
 .groupCount {
   position: absolute;
+  z-index: 1;
   left: calc(48 * var(--u));
-  top: calc(120 * var(--u));
+  top: calc(126 * var(--u));
   width: calc(149 * var(--u));
-  height: calc(28 * var(--u));
-  background: url('/speed-racing/count.webp') center / 100% 100% no-repeat;
+  height: calc(20 * var(--u));
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: calc(16 * var(--u));
   color: #c8d2ff;
-}
-.groupWon .groupBase {
-  box-shadow:
-    0 0 0 calc(4 * var(--u)) #34d6ff,
-    0 0 calc(24 * var(--u)) #34d6ff;
-  animation: groupPulse 0.7s ease-in-out infinite alternate;
-}
-@keyframes groupPulse {
-  to {
-    box-shadow:
-      0 0 0 calc(5 * var(--u)) #8ff0ff,
-      0 0 calc(36 * var(--u)) #34d6ff;
-  }
 }
 .flyChip {
   position: absolute;

@@ -139,6 +139,9 @@ function InvestList() {
   );
 }
 
+const orList = (teams: Array<{ name: string }>) =>
+  `${teams.slice(0, -1).map((t) => t.name).join(', ')} or ${teams[teams.length - 1].name}`;
+
 function Rules() {
   const big = TEAMS.filter((t) => t.big).reverse();
   const small = TEAMS.filter((t) => !t.big);
@@ -160,12 +163,12 @@ function Rules() {
         <li>Pick a chip, then tap a team badge to bet on it. You can bet on several teams in one round.</li>
         <li>Each round has 30 seconds of betting. Then the race starts: the light runs round the track and stops on the winning team.</li>
         <li>
-          A bet on the winning team pays its multiplier: Crown ×45, Flame ×25, Diamond ×15, Bolt ×10, and Flag, Wheel,
-          Helmet or Gauge ×5.
+          A bet on the winning team pays its multiplier: {big.map((t) => `${t.name} ×${t.mult}`).join(', ')}, and{' '}
+          {small.map((t) => t.name).join(', ')} ×5 each.
         </li>
         <li>
-          <b>ALL BIG ×{MULT.all_big}</b> wins when any of the four big teams wins (Bolt, Diamond, Flame or Crown).{' '}
-          <b>ALL SMALL ×{MULT.all_small}</b> wins when any of the four small teams wins.
+          <b>ALL BIG ×{MULT.all_big}</b> wins when any of the four big teams wins ({orList(big)}).{' '}
+          <b>ALL SMALL ×{MULT.all_small}</b> wins when any of the four small teams wins ({orList(small)}).
         </li>
         <li>The higher a team’s multiplier, the less often it wins. Every bet returns about {RTP}% over time.</li>
         <li>Wins are added to your balance when the round settles. Auto Repeat places your last round’s bets again every round until you stop it.</li>

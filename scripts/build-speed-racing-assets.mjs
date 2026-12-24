@@ -1,22 +1,21 @@
 #!/usr/bin/env node
 /**
  * Speed Racing art → public/speed-racing (webp), from
- * raw-asstes/Speed_Racing_UI (1)/PNG, plus our own team emblems.
+ * raw-asstes/Speed_Racing_UI (1)/PNG, and the car badges from its Car_Badges/PNG.
  *
  * - Layout: the pack's Board.json / Empty_Board.json (860 × 1274 logical px).
  *   Most pack PNGs are 3× that; they are saved at 1.5× so they stay sharp on
  *   3× phones. Full-screen panels in the pack are 1× and kept as they are.
- * - NOT used: Emblems/*, Targets/<brand>*, Targets/Big|Small(_Logos|_Won)
- *   (real car-maker logos), Screens/*, Slices/*, Original/* (sample players).
- *   The badges are built from the pack's empty parts (Emblem_Base, Mine_Blank,
- *   Odds labels, Group_Base) and the emblems in speed-racing-emblems.mjs.
+ * - Team badges: the pack's empty parts (Emblem_Base, Mine_Blank, Odds labels,
+ *   Group_Base) with a car badge from Car_Badges/PNG on top (the user's
+ *   choice, 2026-12-24). NOT used: Screens/*, Slices/*, Original/* (sample
+ *   players).
  *
  *   node scripts/build-speed-racing-assets.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-import { EMBLEMS } from './speed-racing-emblems.mjs';
 
 const SRC = path.resolve('../raw-asstes/Speed_Racing_UI (1)/PNG');
 const OUT = path.resolve('public/speed-racing');
@@ -62,8 +61,10 @@ const list = [
   ['Board/Timer_Blank.png', 'timer.webp', 627],
   ['Board/ALL_BIG.png', 'label-big.webp', 285],
   ['Board/ALL_SMALL.png', 'label-small.webp', 285],
-  ['Targets/Group_Base.png', 'group.webp', 368],
-  ['Targets/Count_Base.png', 'count.webp', 224],
+  ['Targets/Big.png', 'group-big.webp', 368],
+  ['Targets/Big_Won.png', 'group-big-won.webp', 368],
+  ['Targets/Small.png', 'group-small.webp', 368],
+  ['Targets/Small_Won.png', 'group-small-won.webp', 368],
   // Race
   ['Effects/Speed_Lines.png', 'speed-lines.webp', 860, 80],
   ['Effects/Start_Base.png', 'start-base.webp', 866],
@@ -101,10 +102,29 @@ for (const m of [5, 10, 15, 25, 45]) {
 for (const c of ['500', '1K', '10K', '50K', '200K']) list.push([`Chips/${c}.png`, `chip-${c.toLowerCase()}.webp`, 153]);
 for (const [file, name, w, q] of list) await save(file, name, w, q);
 
-// Team emblems (our own SVG artwork).
-for (const [id, svg] of Object.entries(EMBLEMS)) {
-  const out = path.join(OUT, `team-${id}.webp`);
-  await sharp(Buffer.from(svg), { density: 144 }).resize(132, 132).webp({ quality: 88, alphaQuality: 92, effort: 6 }).toFile(out);
+// Car badges: trimmed, centred on a square; `fill` is the share of the square
+// the badge's longer side takes (sizes as in the pack's reference board).
+const BADGES = [
+  ['Bugatti', 'bugatti', 1.0],
+  ['Rolls_Royce', 'rolls-royce', 0.8],
+  ['Lamborghini', 'lamborghini', 0.92],
+  ['Porsche', 'porsche', 0.92],
+  ['Volkswagen', 'volkswagen', 0.9],
+  ['Mercedes_Benz', 'mercedes-benz', 0.9],
+  ['BMW', 'bmw', 0.9],
+  ['Chevrolet', 'chevrolet', 1.0],
+];
+const BADGE_PX = 192;
+for (const [file, name, fill] of BADGES) {
+  const src = path.join(SRC, '..', 'Car_Badges', 'PNG', `${file}.png`);
+  const trimmed = await sharp(src).trim({ threshold: 1 }).toBuffer();
+  const box = Math.round(BADGE_PX * fill);
+  const logo = await sharp(trimmed).resize(box, box, { fit: 'inside' }).toBuffer();
+  const out = path.join(OUT, `badge-${name}.webp`);
+  await sharp({ create: { width: BADGE_PX, height: BADGE_PX, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: logo, gravity: 'center' }])
+    .webp({ quality: 88, alphaQuality: 92, effort: 6 })
+    .toFile(out);
   await done(out);
 }
 

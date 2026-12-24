@@ -1,7 +1,6 @@
 /**
- * Speed Racing sounds (Web Audio). Effects are synthesized: chip clicks, the
- * selection light's ticks, an engine roar for the race, the stop and a win
- * jingle. Music is the racing loop already in /sounds/car (Bounty Racing),
+ * Speed Racing sounds (Web Audio). Effects are synthesized: chip clicks, an
+ * engine roar for the race car, the stop and a win jingle. Music is the racing loop already in /sounds/car (Bounty Racing),
  * decoded once and looped without a gap. Settings has separate Sound and
  * Music volumes (0–100). Browsers allow audio only after a user gesture, so
  * the context is made on first use.
@@ -117,11 +116,7 @@ export const sfx = {
     noise(0.9, { freq: 900, q: 0.7, gain: 0.3 });
     tone(220, 0.9, { type: 'sawtooth', gain: 0.06, slideTo: 880 });
   },
-  /** One step of the selection light (pitch rises with speed). */
-  tick(speed = 0.5) {
-    tone(700 + speed * 900, 0.045, { type: 'square', gain: 0.045 });
-  },
-  /** Engine roar for the race; follows the light's speed (0–1). */
+  /** Engine roar for the race; follows the car's throttle (0–1). */
   engine(speed: number) {
     const a = audio();
     if (!a || !sfxBus || soundVol === 0) return;

@@ -11,7 +11,7 @@
 
 export const SLUG = 'speed_racing';
 export const RTP = 97;
-export const VERSION = 'version: 26.12.24';
+export const VERSION = 'version: 26.12.24b';
 
 export type TeamId = 'bolt' | 'diamond' | 'flame' | 'crown' | 'flag' | 'wheel' | 'helmet' | 'gauge';
 export type GroupId = 'all_big' | 'all_small';
@@ -30,22 +30,37 @@ export type Team = {
   cy: number;
 };
 
-/** Board order: top row left→right, then bottom row left→right. */
+/**
+ * Board order: top row left→right, then bottom row left→right. The ids are
+ * the option ids stored in the DB (rounds, bets); `name` is what players see.
+ */
 export const TEAMS: Team[] = [
-  { id: 'bolt', name: 'Bolt', mult: 10, big: true, x: 53, y: 302, cx: 158, cy: 576 },
-  { id: 'diamond', name: 'Diamond', mult: 15, big: true, x: 256, y: 278, cx: 330, cy: 522 },
-  { id: 'flame', name: 'Flame', mult: 25, big: true, x: 459, y: 278, cx: 530, cy: 522 },
-  { id: 'crown', name: 'Crown', mult: 45, big: true, x: 662, y: 302, cx: 690, cy: 576 },
-  { id: 'flag', name: 'Flag', mult: 5, big: false, x: 53, y: 758, cx: 150, cy: 653 },
-  { id: 'wheel', name: 'Wheel', mult: 5, big: false, x: 256, y: 782, cx: 330, cy: 711 },
-  { id: 'helmet', name: 'Helmet', mult: 5, big: false, x: 459, y: 782, cx: 530, cy: 711 },
-  { id: 'gauge', name: 'Gauge', mult: 5, big: false, x: 662, y: 758, cx: 700, cy: 653 },
+  { id: 'bolt', name: 'Bugatti', mult: 10, big: true, x: 53, y: 302, cx: 158, cy: 576 },
+  { id: 'diamond', name: 'Rolls-Royce', mult: 15, big: true, x: 256, y: 278, cx: 330, cy: 522 },
+  { id: 'flame', name: 'Lamborghini', mult: 25, big: true, x: 459, y: 278, cx: 530, cy: 522 },
+  { id: 'crown', name: 'Porsche', mult: 45, big: true, x: 662, y: 302, cx: 690, cy: 576 },
+  { id: 'flag', name: 'Volkswagen', mult: 5, big: false, x: 53, y: 758, cx: 150, cy: 653 },
+  { id: 'wheel', name: 'Mercedes-Benz', mult: 5, big: false, x: 256, y: 782, cx: 330, cy: 711 },
+  { id: 'helmet', name: 'BMW', mult: 5, big: false, x: 459, y: 782, cx: 530, cy: 711 },
+  { id: 'gauge', name: 'Chevrolet', mult: 5, big: false, x: 662, y: 758, cx: 700, cy: 653 },
 ];
 export const TEAM: Record<TeamId, Team> = Object.fromEntries(TEAMS.map((t) => [t.id, t])) as Record<TeamId, Team>;
 export const isTeam = (s: unknown): s is TeamId => typeof s === 'string' && s in TEAM;
 
-/** The selection light runs clockwise: top row left→right, bottom row right→left. */
-export const LAP: TeamId[] = ['bolt', 'diamond', 'flame', 'crown', 'gauge', 'helmet', 'wheel', 'flag'];
+/**
+ * The winner's cell of the track grid, design px from the track art's corner
+ * (the track sits at 23, 370): its dashed lanes (x 204 / 407 / 609, midline
+ * y 244) cut it into 4 × 2 cells of 204 × 244, the size of the pack's
+ * Highlight art. Top-row teams light the top half. The art is open at one
+ * end; `low` cells flip it so its closed edge sits on the midline, as in the
+ * reference. The page clips the cell to the track's outline.
+ */
+const CELL_X = [0, 204, 407, 609];
+export function cellOf(id: TeamId): { x: number; y: number; low: boolean } {
+  const t = TEAM[id];
+  const col = TEAMS.filter((x) => x.big === t.big).indexOf(t);
+  return { x: CELL_X[col], y: t.big ? 0 : 244, low: !t.big };
+}
 
 export type Group = { id: GroupId; name: string; mult: number; covers: TeamId[]; x: number; y: number };
 export const GROUPS: Group[] = [
@@ -92,7 +107,18 @@ export const START_MS = 1400; // "START SELECTION" banner
 export const LAND_MS = 8000; // the selection light stops on the winner
 export const RESULT_HOLD_MS = 3200; // result popup after the round is settled
 
-export const TEAM_ART = (id: TeamId) => `/speed-racing/team-${id}.webp`;
+/** Car badge art per team (public/speed-racing/badge-*.webp). */
+const BADGE: Record<TeamId, string> = {
+  bolt: '/speed-racing/badge-bugatti.webp',
+  diamond: '/speed-racing/badge-rolls-royce.webp',
+  flame: '/speed-racing/badge-lamborghini.webp',
+  crown: '/speed-racing/badge-porsche.webp',
+  flag: '/speed-racing/badge-volkswagen.webp',
+  wheel: '/speed-racing/badge-mercedes-benz.webp',
+  helmet: '/speed-racing/badge-bmw.webp',
+  gauge: '/speed-racing/badge-chevrolet.webp',
+};
+export const TEAM_ART = (id: TeamId) => BADGE[id];
 export const ODDS_ART = (mult: number, won: boolean) => `/speed-racing/odds-x${mult}${won ? '-won' : ''}.webp`;
 
 /** Art needed before the board shows (the splash waits for it). */
@@ -116,22 +142,24 @@ export const UI_ART = [
   '/speed-racing/timer.webp',
   '/speed-racing/label-big.webp',
   '/speed-racing/label-small.webp',
-  '/speed-racing/group.webp',
-  '/speed-racing/count.webp',
+  '/speed-racing/group-big.webp',
+  '/speed-racing/group-small.webp',
+  '/speed-racing/group-big-won.webp',
+  '/speed-racing/group-small-won.webp',
   '/speed-racing/chip-ring.webp',
   '/speed-racing/auto.webp',
   '/speed-racing/auto-blank.webp',
   '/speed-racing/profile.webp',
   '/speed-racing/avatar-frame.webp',
   '/speed-racing/avatar.webp',
-  '/speed-racing/team-bolt.webp',
-  '/speed-racing/team-diamond.webp',
-  '/speed-racing/team-flame.webp',
-  '/speed-racing/team-crown.webp',
-  '/speed-racing/team-flag.webp',
-  '/speed-racing/team-wheel.webp',
-  '/speed-racing/team-helmet.webp',
-  '/speed-racing/team-gauge.webp',
+  '/speed-racing/badge-bugatti.webp',
+  '/speed-racing/badge-rolls-royce.webp',
+  '/speed-racing/badge-lamborghini.webp',
+  '/speed-racing/badge-porsche.webp',
+  '/speed-racing/badge-volkswagen.webp',
+  '/speed-racing/badge-mercedes-benz.webp',
+  '/speed-racing/badge-bmw.webp',
+  '/speed-racing/badge-chevrolet.webp',
   '/speed-racing/odds-x5.webp',
   '/speed-racing/odds-x10.webp',
   '/speed-racing/odds-x15.webp',

@@ -8,7 +8,6 @@ import {
   CHIP_Y,
   GROUPS,
   LAND_MS,
-  LAP,
   LATE_ART,
   MULT,
   ODDS_ART,
@@ -19,6 +18,7 @@ import {
   TEAMS,
   TEAM_ART,
   UI_ART,
+  cellOf,
   fmt,
   isTeam,
   payoutFor,
@@ -28,7 +28,7 @@ import {
   type TeamId,
 } from './config';
 import { SpeedRacingSplash } from './SpeedRacingSplash';
-import { OptionIcon, RankingPopup, ResultPopup, SettingsPopup, type RoundResult, type SettingsTab } from './SpeedRacingPopups';
+import { RankingPopup, ResultPopup, SettingsPopup, type RoundResult, type SettingsTab } from './SpeedRacingPopups';
 import { setHidden, setVolumes, sfx } from './sfx';
 import { bootstrapPlayerSession } from '@/lib/bootstrapPlayerSession';
 import { ClockSync } from '@/lib/clockSync';
@@ -99,12 +99,6 @@ const TARGET_CENTRE: Record<OptionId, { x: number; y: number }> = {
   all_small: { x: 587 + 122, y: 1068 + 70 },
 };
 
-/** Light position along the lap: quick start, long slow-down onto the winner. */
-function lapEase(x: number): number {
-  const c = Math.min(1, Math.max(0, x));
-  return (1 - Math.cos(Math.PI * Math.pow(c, 0.62))) / 2;
-}
-
 function roundLabel(r: { number: number | null; id: string }) {
   return r.number != null ? `Round ${r.number}` : `Round ${r.id.slice(0, 4).toUpperCase()}`;
 }
@@ -121,7 +115,6 @@ export default function SpeedRacingPage() {
   const [round, setRound] = useState<RoundRow | null>(null);
   const [phase, setPhase] = useState<Phase>('loading');
   const [left, setLeft] = useState(0);
-  const [hl, setHl] = useState<TeamId | null>(null);
   const [chipIdx, setChipIdx] = useState(0);
   const [stakes, setStakes] = useState<{ roundId: string | null; s: Stakes }>({ roundId: null, s: {} });
   const [totals, setTotals] = useState<{ roundId: string | null; total: number; options: Record<string, number> }>({
@@ -325,38 +318,32 @@ export default function SpeedRacingPage() {
   const roundId = round?.id ?? null;
   const winner = isTeam(round?.winner_result) ? (round!.winner_result as TeamId) : null;
 
-  // ─── selection light ────────────────────────────────────────────
+  // ─── race: the car is the spinner; the engine follows it ───────
   useEffect(() => {
-    if (phase !== 'race' || !winner) return;
+    if (phase !== 'race') return;
     const r = roundRef.current;
     const end = Date.parse(r?.spinning_ends_at ?? r?.round_ends_at ?? '');
     if (!Number.isFinite(end)) return;
     const raceStart = end - SPIN_MS + START_MS;
     const T = LAND_MS - START_MS;
-    const target = LAP.indexOf(winner);
-    const steps = 3 * LAP.length + target;
     let raf = 0;
-    let lastIdx = -1;
     const frame = () => {
       const x = (clock.current.serverNow() - raceStart) / T;
-      const pos = Math.floor(lapEase(x) * steps);
-      const idx = x >= 1 ? target : pos % LAP.length;
-      const speed = Math.max(0, Math.min(1, (lapEase(x + 0.02) - lapEase(x)) * steps / 2.2));
-      if (idx !== lastIdx) {
-        lastIdx = idx;
-        setHl(LAP[idx]);
-        sfx.tick(speed);
+      if (x >= 1) {
+        sfx.engineOff();
+        return;
       }
-      sfx.engine(speed);
-      if (x < 1) raf = requestAnimationFrame(frame);
-      else sfx.engineOff();
+      // Revs up as the car rolls in, cruises, full throttle as it leaves.
+      const speed = x < 0.1 ? 0.3 + x * 5 : x > 0.86 ? 1 : 0.74 + 0.07 * Math.sin(x * 46);
+      sfx.engine(Math.min(1, speed));
+      raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(raf);
       sfx.engineOff();
     };
-  }, [phase, winner]);
+  }, [phase]);
 
   // Banner whoosh.
   useEffect(() => {
@@ -368,7 +355,6 @@ export default function SpeedRacingPage() {
     if (phase !== 'settle' || !winner || !roundId) return;
     if (settledFor.current === roundId) return;
     settledFor.current = roundId;
-    setHl(winner);
     setStrip((s) => [winner, ...s].slice(0, 20));
     sfx.land();
     const mine = stakesRef.current.roundId === roundId ? stakesRef.current.s : {};
@@ -644,7 +630,7 @@ export default function SpeedRacingPage() {
             ? 'Connecting…'
             : 'Racing…';
   const canBet = phase === 'betting' && !!apiKey;
-  const lightOn = (racing || showWin) && hl ? hl : null;
+  const cell = showWin && winner ? cellOf(winner) : null;
 
   return (
     <div className={styles.root} onPointerDown={() => sfx.unlock()}>
@@ -709,6 +695,14 @@ export default function SpeedRacingPage() {
         {/* ─── board ─── */}
         <div className={`${styles.band} ${styles.bandMid}`}>
           <div className={styles.track} />
+          {cell && (
+            <span key={`cell-${roundId}`} className={styles.cellClip}>
+              <i
+                className={`${styles.cell} ${cell.low ? styles.cellLow : ''}`}
+                style={{ left: `calc(${cell.x} * var(--u))`, top: `calc(${cell.y} * var(--u))` }}
+              />
+            </span>
+          )}
           <i className={styles.labelBig} />
           <i className={styles.labelSmall} />
           {!racing && phase !== 'start' && (
@@ -732,15 +726,12 @@ export default function SpeedRacingPage() {
               <button
                 key={t.id}
                 type="button"
-                className={`${styles.badge} ${won ? styles.badgeWon : ''} ${showWin && !won ? styles.badgeDim : ''} ${
-                  lightOn === t.id ? styles.badgeLit : ''
-                }`}
+                className={`${styles.badge} ${won ? styles.badgeWon : ''}`}
                 style={{ left: `calc(${t.x} * var(--u))`, top: `calc(${t.y} * var(--u))` } as CSSProperties}
                 aria-label={`${t.name} ×${t.mult}`}
                 aria-disabled={!canBet}
                 onClick={() => onTarget(t.id)}
               >
-                {lightOn === t.id && <i className={styles.highlight} />}
                 <span className={styles.mineTag}>Mine:{short(mine[t.id] ?? 0)}</span>
                 <span className={styles.emblem}>
                   <i style={{ backgroundImage: `url(${TEAM_ART(t.id)})` }} />
@@ -754,7 +745,26 @@ export default function SpeedRacingPage() {
           {racing && (
             <div key={roundId ?? 'race'} className={styles.race} style={{ '--race-delay': `-${raceDelay}ms` } as CSSProperties}>
               <i className={styles.speedLines} />
-              <i className={styles.raceCar} />
+              <i className={styles.streaks}>
+                <b />
+                <b />
+                <b />
+                <b />
+                <b />
+                <b />
+              </i>
+              <div className={styles.raceCar}>
+                <i className={styles.underglow} />
+                <i className={`${styles.trail} ${styles.trailRear}`} />
+                <i className={`${styles.trail} ${styles.trailFront}`} />
+                <i className={styles.carBody} />
+                <i className={`${styles.wheel} ${styles.wheelRear}`}>
+                  <b />
+                </i>
+                <i className={`${styles.wheel} ${styles.wheelFront}`}>
+                  <b />
+                </i>
+              </div>
             </div>
           )}
           {phase === 'start' && (
@@ -819,19 +829,13 @@ export default function SpeedRacingPage() {
               <button
                 key={g.id}
                 type="button"
-                className={`${styles.group} ${won ? styles.groupWon : ''} ${showWin && !won ? styles.badgeDim : ''}`}
+                className={`${styles.group} ${g.id === 'all_big' ? styles.groupBig : styles.groupSmall} ${won ? styles.groupWon : ''}`}
                 style={{ left: `calc(${g.x} * var(--u))` }}
                 aria-label={`${g.name} ×${g.mult}`}
                 aria-disabled={!canBet}
                 onClick={() => onTarget(g.id as GroupId)}
               >
                 <span className={styles.groupMine}>Mine:{short(mine[g.id] ?? 0)}</span>
-                <span className={styles.groupBase}>
-                  <OptionIcon opt={g.id} className={styles.groupIcons} />
-                  <b>
-                    {g.name}×{g.mult}
-                  </b>
-                </span>
                 <span className={styles.groupCount}>
                   <i className={styles.people} />
                   {short(allOf(g.id))}
