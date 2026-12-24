@@ -1,0 +1,67 @@
+/*
+ * Splash: the pack's Splash_Clean scene (992×1586, logo in the upper middle)
+ * fills a portrait frame centred on a deep-sea backdrop; the pack's loader
+ * (track 1448×52 with its fill 1440×40 inset 4/6) sits near the bottom.
+ */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 30%, #1d8fc2, #06375a 70%);
+  transition: opacity 0.42s ease;
+}
+.out {
+  opacity: 0;
+  pointer-events: none;
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  background: url('/pirate-fish/splash.webp') center 30% / cover no-repeat;
+  animation: sceneIn 0.8s ease-out backwards;
+}
+@keyframes sceneIn {
+  from {
+    opacity: 0;
+    scale: 1.06;
+  }
+}
+.load {
+  position: absolute;
+  left: 50%;
+  bottom: max(11%, calc(env(safe-area-inset-bottom, 0px) + 56px));
+  width: min(80vw, 520px);
+  translate: -50% 0;
+}
+.track {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1448 / 52;
+  background: url('/pirate-fish/loader-track.webp') center / 100% 100% no-repeat;
+}
+.fillArea {
+  position: absolute;
+  left: 0.28%;
+  top: 11.5%;
+  width: 99.44%;
+  height: 77%;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.fillArea span {
+  display: block;
+  height: 100%;
+  min-width: 3%;
+  border-radius: 99px;
+  background: url('/pirate-fish/loader-fill.webp') left center / auto 100% no-repeat;
+  transition: width 0.25s ease-out;
+}
+.pct {
+  display: block;
+  margin-top: 10px;
+  text-align: center;
+  font: 700 clamp(12px, 3.4vw, 17px) / 1 -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 30, 60, 0.8);
+}

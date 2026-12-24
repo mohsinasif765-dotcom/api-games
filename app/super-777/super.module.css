@@ -1,0 +1,1013 @@
+/* Super 777 — laid out on the pack's Unpopulated.json screen (866 × 1620):
+   u = frame width / 866. The frame is as wide as the screen (or as wide as
+   the height allows); any height left over on tall phones shows a little
+   more curtain above it and more floor below it. On wide screens the curtain
+   runs on either side and fades into the floor colour. */
+
+.root {
+  --vh: 100vh;
+  --st: env(safe-area-inset-top, 0px);
+  --sb: env(safe-area-inset-bottom, 0px);
+  --fw: min(100vw, calc((var(--vh) - var(--st) - var(--sb)) * 866 / 1620));
+  --u: calc(var(--fw) / 866);
+  /* Height left over on tall phones: a third above the frame, the rest below. */
+  --E: max(0px, calc(var(--vh) - var(--st) - var(--sb) - 1620 * var(--u)));
+  /* Reel row pitch (symbol centres 158 apart). */
+  --p: calc(158 * var(--u));
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background:
+    linear-gradient(rgba(18, 51, 71, 0) 50%, #123347 78%),
+    #123347 url('/super-777/curtain.webp') center top / var(--fw) auto repeat;
+  color: #fff;
+  font-family: -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+@supports (height: 100dvh) {
+  .root {
+    --vh: 100dvh;
+  }
+}
+.root :where(button) {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+}
+.root :where(button:disabled) {
+  cursor: default;
+}
+.frame {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--sb) + var(--E) * 0.65);
+  width: var(--fw);
+  height: calc(1620 * var(--u));
+  translate: -50% 0;
+  background: url('/super-777/backdrop.webp') 0 0 / 100% 100% no-repeat;
+}
+
+/* ─── logo, ping ────────────────────────────────────────────── */
+.logo {
+  position: absolute;
+  left: calc(90 * var(--u));
+  top: calc(137 * var(--u));
+  width: calc(686 * var(--u));
+  height: calc(174 * var(--u));
+  background: url('/super-777/logo.webp') center / contain no-repeat;
+  filter: drop-shadow(0 calc(6 * var(--u)) calc(8 * var(--u)) rgba(0, 20, 20, 0.45));
+}
+.spark {
+  position: absolute;
+  left: calc(600 * var(--u));
+  top: calc(128 * var(--u));
+  width: calc(80 * var(--u));
+  height: calc(80 * var(--u));
+  background: url('/super-777/spark.webp') center / contain no-repeat;
+  pointer-events: none;
+  animation:
+    twinkle 2.4s ease-in-out infinite,
+    hop 7.2s steps(1) infinite;
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    scale: 0.3;
+    rotate: 0deg;
+  }
+  45% {
+    opacity: 1;
+    scale: 1;
+    rotate: 45deg;
+  }
+}
+@keyframes hop {
+  0% {
+    translate: 0 0;
+  }
+  33% {
+    translate: calc(-420 * var(--u)) calc(40 * var(--u));
+  }
+  66% {
+    translate: calc(-150 * var(--u)) calc(-20 * var(--u));
+  }
+}
+.ping {
+  position: absolute;
+  left: calc(784 * var(--u));
+  top: calc(143 * var(--u));
+  width: calc(80 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(2 * var(--u));
+  font-size: calc(17 * var(--u));
+  font-weight: 700;
+  color: #ffe45c;
+  pointer-events: none;
+}
+.ping i {
+  width: calc(54 * var(--u));
+  height: calc(43 * var(--u));
+  background: url('/super-777/wifi.webp') center / contain no-repeat;
+}
+.pingSlow i {
+  filter: hue-rotate(-25deg) saturate(1.5);
+}
+.pingSlow {
+  color: #ffb347;
+}
+.pingBad i {
+  filter: hue-rotate(-55deg) saturate(2.2);
+}
+.pingBad {
+  color: #ff6b5b;
+}
+
+/* ─── balance and menu (y 312–382) ──────────────────────────── */
+.balance {
+  position: absolute;
+  left: calc(45 * var(--u));
+  top: calc(320 * var(--u));
+  width: calc(303 * var(--u));
+  height: calc(60 * var(--u));
+  background: url('/super-777/balance.webp') center / 100% 100% no-repeat;
+}
+.balance span {
+  position: absolute;
+  left: calc(64 * var(--u));
+  right: calc(66 * var(--u));
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: calc(28 * var(--u));
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.add {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: calc(64 * var(--u));
+  height: 100%;
+}
+.add:active {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.35), transparent 60%);
+}
+.menu {
+  position: absolute;
+  top: calc(312 * var(--u));
+  width: calc(70 * var(--u));
+  height: calc(70 * var(--u));
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+  transition: scale 0.08s;
+}
+.menu:active {
+  scale: 0.9;
+}
+.mHistory {
+  left: calc(497 * var(--u));
+  background-image: url('/super-777/menu-history.webp');
+}
+.mSound,
+.mMute {
+  left: calc(580 * var(--u));
+}
+.mSound {
+  background-image: url('/super-777/menu-sound.webp');
+}
+.mMute {
+  background-image: url('/super-777/menu-mute.webp');
+}
+.mHelp {
+  left: calc(663 * var(--u));
+  background-image: url('/super-777/menu-help.webp');
+}
+.mClose {
+  left: calc(746 * var(--u));
+  background-image: url('/super-777/menu-close.webp');
+}
+
+/* ─── ranking trophy (x 76–199, y 402–556) ──────────────────── */
+.trophy {
+  position: absolute;
+  left: calc(76 * var(--u));
+  top: calc(402 * var(--u));
+  width: calc(123 * var(--u));
+  height: calc(154 * var(--u));
+  background: url('/super-777/trophy-base.webp') calc(7 * var(--u)) 0 / calc(106 * var(--u)) calc(106 * var(--u))
+    no-repeat;
+}
+.trophyCup {
+  position: absolute;
+  left: calc(15 * var(--u));
+  top: calc(6 * var(--u));
+  width: calc(90 * var(--u));
+  height: calc(85 * var(--u));
+  background: url('/super-777/trophy.webp') center / contain no-repeat;
+  animation: cup 3s ease-in-out infinite;
+}
+@keyframes cup {
+  50% {
+    translate: 0 calc(-3 * var(--u));
+    filter: brightness(1.15);
+  }
+}
+.trophyClock {
+  position: absolute;
+  left: 50%;
+  top: calc(80 * var(--u));
+  translate: -50% 0;
+  padding: 0 calc(8 * var(--u));
+  border-radius: 99px;
+  background: rgba(0, 20, 18, 0.7);
+  font-size: calc(17 * var(--u));
+  font-weight: 700;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.rankingLabel {
+  position: absolute;
+  left: 0;
+  top: calc(105 * var(--u));
+  width: calc(123 * var(--u));
+  height: calc(49 * var(--u));
+  background: url('/super-777/ranking.webp') center / contain no-repeat;
+}
+.trophy:active {
+  scale: 0.95;
+}
+
+/* ─── today's top three (x 209–779, y 399–557) ──────────────── */
+.seats {
+  position: absolute;
+  left: calc(209 * var(--u));
+  top: calc(399 * var(--u));
+  width: calc(570 * var(--u));
+  height: calc(158 * var(--u));
+  background: url('/super-777/seats.webp') center / 100% 100% no-repeat;
+}
+.seat {
+  position: absolute;
+  top: calc(7 * var(--u));
+  width: calc(106 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.seat:nth-child(1) {
+  left: calc(18 * var(--u));
+}
+.seat:nth-child(2) {
+  left: calc(124 * var(--u));
+}
+.seat:nth-child(3) {
+  left: calc(230 * var(--u));
+}
+.avatar {
+  position: relative;
+  width: calc(80 * var(--u));
+  height: calc(80 * var(--u));
+  margin: calc(6 * var(--u));
+  border-radius: 50%;
+  background: #0f5f55 url('/super-777/avatar.webp') center / cover no-repeat;
+}
+.avatar::after {
+  content: '';
+  position: absolute;
+  inset: calc(-6 * var(--u));
+  background: url('/super-777/avatar-ring.webp') center / contain no-repeat;
+}
+.avatarEmpty {
+  opacity: 0.35;
+}
+.seatRank {
+  position: absolute;
+  right: calc(-8 * var(--u));
+  bottom: calc(-6 * var(--u));
+  z-index: 1;
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3a8, #f0b322 60%, #b06e00);
+  color: #5a2e00;
+  font-size: calc(18 * var(--u));
+  font-weight: 900;
+  line-height: calc(28 * var(--u));
+  text-align: center;
+}
+.seatName {
+  max-width: 100%;
+  margin-top: calc(2 * var(--u));
+  font-size: calc(18 * var(--u));
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.seatWin {
+  font-size: calc(16 * var(--u));
+  font-weight: 800;
+  line-height: 1.2;
+  color: #ffd84a;
+}
+.seatsNote {
+  position: absolute;
+  left: calc(350 * var(--u));
+  right: calc(16 * var(--u));
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  font-size: calc(26 * var(--u));
+  letter-spacing: 0.06em;
+  color: rgba(160, 245, 220, 0.42);
+  pointer-events: none;
+}
+
+/* ─── reels (art 696 × 504 at x 84, y 577; reels 168 wide at 64/264/464, y 18–486) ─ */
+.machine {
+  position: absolute;
+  left: calc(84 * var(--u));
+  top: calc(577 * var(--u));
+  width: calc(696 * var(--u));
+  height: calc(504 * var(--u));
+  background: url('/super-777/reels.webp') center / 100% 100% no-repeat;
+}
+.tease {
+  animation: tease 0.45s ease-in-out infinite alternate;
+}
+@keyframes tease {
+  to {
+    filter: drop-shadow(0 0 calc(22 * var(--u)) rgba(255, 220, 80, 0.95)) brightness(1.08);
+  }
+}
+.reel {
+  position: absolute;
+  top: calc(18 * var(--u));
+  width: calc(168 * var(--u));
+  height: calc(468 * var(--u));
+  overflow: hidden;
+}
+.reel0 {
+  left: calc(64 * var(--u));
+}
+.reel1 {
+  left: calc(264 * var(--u));
+}
+.reel2 {
+  left: calc(464 * var(--u));
+}
+/* Strip: row 2 sits on the middle row at translateY(0). */
+.strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 2.5 * var(--p));
+  will-change: transform;
+}
+/* Loop: 36 rows (one 12-row lap three times) starting on the current
+   symbols (rows 24–28); it speeds up over 3 rows, then turns lap after lap. */
+.loop {
+  animation:
+    spinIn 0.34s cubic-bezier(0.55, 0, 0.9, 0.5),
+    spinLap 0.3s linear 0.34s infinite;
+  filter: blur(1.4px);
+}
+@keyframes spinIn {
+  from {
+    transform: translateY(calc(-24 * var(--p)));
+    filter: blur(0);
+  }
+  to {
+    transform: translateY(calc(-21 * var(--p)));
+  }
+}
+@keyframes spinLap {
+  from {
+    transform: translateY(calc(-21 * var(--p)));
+  }
+  to {
+    transform: translateY(calc(-9 * var(--p)));
+  }
+}
+.sym {
+  display: block;
+  height: var(--p);
+  box-sizing: border-box;
+  padding: calc(13.5 * var(--u)) calc(19.5 * var(--u));
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-origin: content-box;
+  transition:
+    opacity 0.25s,
+    filter 0.25s;
+}
+.symDim {
+  filter: brightness(0.5) saturate(0.6);
+}
+.symWin {
+  animation: symWin 0.55s ease-in-out infinite alternate;
+  filter: drop-shadow(0 0 calc(12 * var(--u)) rgba(255, 210, 60, 0.95));
+}
+@keyframes symWin {
+  to {
+    transform: scale(1.12);
+  }
+}
+.lineLeft,
+.lineRight {
+  position: absolute;
+  top: calc(208 * var(--u));
+  width: calc(56 * var(--u));
+  height: calc(80 * var(--u));
+  background: center / contain no-repeat;
+  pointer-events: none;
+}
+.lineLeft {
+  left: calc(-32 * var(--u));
+  background-image: url('/super-777/line-left.webp');
+}
+.lineRight {
+  left: calc(670 * var(--u));
+  background-image: url('/super-777/line-right.webp');
+}
+.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.linePath {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 8px currentColor);
+  animation: draw 0.4s ease-out forwards;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.winPop {
+  position: absolute;
+  left: 50%;
+  bottom: calc(26 * var(--u));
+  translate: -50% 0;
+  padding: calc(4 * var(--u)) calc(28 * var(--u));
+  border-radius: 99px;
+  background: linear-gradient(rgba(8, 70, 60, 0.92), rgba(2, 36, 32, 0.92));
+  border: calc(3 * var(--u)) solid #ffd84a;
+  color: #ffe98a;
+  font-size: calc(46 * var(--u));
+  font-weight: 900;
+  white-space: nowrap;
+  text-shadow: 0 calc(2 * var(--u)) 0 #6a3400;
+  animation: pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  pointer-events: none;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+
+/* ─── readouts (y 1100–1201; fields from y 1135) ────────────── */
+.frame::after {
+  content: '';
+  position: absolute;
+  left: calc(85 * var(--u));
+  top: calc(1100 * var(--u));
+  width: calc(690 * var(--u));
+  height: calc(101 * var(--u));
+  background:
+    url('/super-777/readout-bet.webp') 0 0 / calc(170 * var(--u)) 100% no-repeat,
+    url('/super-777/readout-daily.webp') calc(181 * var(--u)) 0 / calc(248 * var(--u)) 100% no-repeat,
+    url('/super-777/readout-win.webp') calc(442 * var(--u)) 0 / calc(248 * var(--u)) 100% no-repeat;
+  pointer-events: none;
+}
+.readBet,
+.readDaily,
+.readWin {
+  position: absolute;
+  z-index: 1;
+  top: calc(1135 * var(--u));
+  height: calc(66 * var(--u));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.readBet {
+  left: calc(85 * var(--u));
+  width: calc(170 * var(--u));
+  gap: calc(1.5 * var(--u));
+}
+.readBet i {
+  width: calc(19 * var(--u));
+  height: calc(34 * var(--u));
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+.readBet .digitOff {
+  filter: grayscale(1) brightness(0.7);
+  opacity: 0.22;
+}
+.readDaily,
+.readWin {
+  width: calc(248 * var(--u));
+  font-size: calc(34 * var(--u));
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.readDaily {
+  left: calc(266 * var(--u));
+}
+.readWin {
+  left: calc(527 * var(--u));
+}
+.readWinOn {
+  color: #ffe14d;
+  text-shadow: 0 0 calc(10 * var(--u)) rgba(255, 210, 60, 0.8);
+}
+
+/* ─── buttons (y 1226–1354) ─────────────────────────────────── */
+.btn {
+  position: absolute;
+  top: calc(1226 * var(--u));
+  width: calc(150 * var(--u));
+  height: calc(128 * var(--u));
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+}
+.bMinus {
+  left: calc(40 * var(--u));
+  background-image: url('/super-777/btn-minus.webp');
+}
+.bMinus:active:not(:disabled) {
+  background-image: url('/super-777/btn-minus-down.webp');
+}
+.bMinus:disabled {
+  background-image: url('/super-777/btn-minus-off.webp');
+}
+.bPlus {
+  left: calc(217 * var(--u));
+  background-image: url('/super-777/btn-plus.webp');
+}
+.bPlus:active:not(:disabled) {
+  background-image: url('/super-777/btn-plus-down.webp');
+}
+.bPlus:disabled {
+  background-image: url('/super-777/btn-plus-off.webp');
+}
+.bAuto {
+  left: calc(397 * var(--u));
+  background-image: url('/super-777/btn-auto.webp');
+}
+.bAuto:active,
+.bAutoOn {
+  background-image: url('/super-777/btn-auto-down.webp');
+}
+.bAutoOn {
+  animation: glow 1.1s ease-in-out infinite alternate;
+}
+@keyframes glow {
+  to {
+    filter: drop-shadow(0 0 calc(14 * var(--u)) rgba(110, 230, 255, 0.9)) brightness(1.1);
+  }
+}
+.bSpin {
+  left: calc(558 * var(--u));
+  width: calc(258 * var(--u));
+  background-image: url('/super-777/btn-spin.webp');
+}
+.bSpin:active:not(:disabled) {
+  background-image: url('/super-777/btn-spin-down.webp');
+}
+.bSpin:disabled {
+  background-image: url('/super-777/btn-spin-off.webp');
+}
+.bSpinStop,
+.bSpinStop:active:not(:disabled) {
+  background-image: url('/super-777/btn-spin-blank.webp');
+}
+.bSpinStop span {
+  position: absolute;
+  left: 0;
+  right: calc(10 * var(--u));
+  top: calc(24 * var(--u));
+  font-size: calc(44 * var(--u));
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #6b3300;
+  text-shadow: 0 calc(2 * var(--u)) 0 rgba(255, 240, 170, 0.7);
+  transform: skewX(-8deg);
+}
+
+/* ─── big win ───────────────────────────────────────────────── */
+.big {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(10 * var(--u));
+  overflow: hidden;
+  background: radial-gradient(circle, rgba(0, 40, 35, 0.55), rgba(0, 0, 0, 0.82));
+  animation: fadeIn 0.25s ease-out;
+}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+.bigRays {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: calc(1100 * var(--u));
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background:
+    repeating-conic-gradient(from 0deg, rgba(255, 220, 110, 0.22) 0deg 7deg, transparent 7deg 20deg),
+    radial-gradient(circle, rgba(255, 205, 80, 0.55), transparent 60%);
+  mask-image: radial-gradient(circle, #000 25%, transparent 68%);
+  -webkit-mask-image: radial-gradient(circle, #000 25%, transparent 68%);
+  animation: spin 10s linear infinite;
+}
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+.coins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.coins i {
+  position: absolute;
+  top: -10%;
+  left: calc(4% + var(--k) * 5.3%);
+  width: calc(62 * var(--u));
+  height: calc(62 * var(--u));
+  background: url('/super-777/coin.webp') center / contain no-repeat;
+  animation: fall calc(1.6s + var(--k) * 0.07s) linear calc(var(--k) * -0.23s) infinite;
+}
+@keyframes fall {
+  to {
+    translate: 0 120vh;
+    rotate: 540deg;
+  }
+}
+.bigTier {
+  position: relative;
+  font-size: calc(96 * var(--u));
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.02em;
+  background: linear-gradient(#fffbe0, #ffe14d 45%, #f59a00 55%, #ffd34a);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 calc(5 * var(--u)) 0 #7a2c00) drop-shadow(0 0 calc(20 * var(--u)) rgba(255, 180, 30, 0.8));
+  animation: bigIn 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes bigIn {
+  from {
+    opacity: 0;
+    scale: 0.2;
+  }
+}
+.bigAmount {
+  position: relative;
+  padding: calc(6 * var(--u)) calc(40 * var(--u));
+  border-radius: 99px;
+  background: rgba(2, 40, 34, 0.85);
+  border: calc(4 * var(--u)) solid #ffd84a;
+  font-size: calc(72 * var(--u));
+  font-weight: 900;
+  color: #ffe98a;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 calc(3 * var(--u)) 0 #6a3400;
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  top: 42%;
+  z-index: 60;
+  translate: -50% -50%;
+  max-width: 86vw;
+  padding: calc(16 * var(--u)) calc(34 * var(--u));
+  border-radius: 99px;
+  background: rgba(0, 24, 22, 0.88);
+  border: 1px solid rgba(130, 240, 210, 0.45);
+  font-size: calc(28 * var(--u));
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+  animation: fadeIn 0.2s ease-out;
+}
+
+/* ─── popups: the pack's dialog (864 × 1132 at 1×), q = panel width / 864 ─ */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 10, 10, 0.55);
+  animation: fadeIn 0.18s ease-out;
+}
+.panel {
+  position: relative;
+  container-type: inline-size;
+  height: min(calc(1048 * var(--u)), 88dvh);
+  aspect-ratio: 1728 / 2264;
+  background: url('/super-777/panel.webp') center / 100% 100% no-repeat;
+  animation: panelIn 0.22s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+@keyframes panelIn {
+  from {
+    scale: 0.85;
+    opacity: 0;
+  }
+}
+.panelHead,
+.panelClose,
+.panelBody {
+  --q: calc(100cqw / 864);
+}
+.panelHead {
+  position: absolute;
+  left: 50%;
+  top: calc(-16 * var(--q));
+  translate: -50% 0;
+  width: calc(568 * var(--q));
+  height: calc(99 * var(--q));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: calc(10 * var(--q));
+  box-sizing: border-box;
+  background: url('/super-777/panel-header.webp') center / 100% 100% no-repeat;
+  font-size: calc(44 * var(--q));
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.titleRecord {
+  background-image: url('/super-777/title-record.webp');
+}
+.titleRules {
+  background-image: url('/super-777/title-rules.webp');
+}
+.panelClose {
+  position: absolute;
+  top: calc(22 * var(--q));
+  right: calc(24 * var(--q));
+  width: calc(68 * var(--q));
+  height: calc(68 * var(--q));
+  background: url('/super-777/menu-close.webp') center / contain no-repeat;
+}
+.panelClose:active {
+  scale: 0.9;
+}
+.panelBody {
+  position: absolute;
+  top: calc(118 * var(--q));
+  left: calc(40 * var(--q));
+  right: calc(40 * var(--q));
+  bottom: calc(40 * var(--q));
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #3fb79c transparent;
+}
+.note {
+  padding: calc(60 * var(--q)) 0;
+  text-align: center;
+  font-size: calc(30 * var(--q));
+  color: rgba(220, 255, 245, 0.75);
+}
+.version {
+  margin-top: auto;
+  padding-top: calc(16 * var(--q));
+  text-align: center;
+  font-size: calc(20 * var(--q));
+  color: rgba(220, 255, 245, 0.45);
+}
+
+/* rules */
+.ruTop {
+  display: flex;
+  align-items: center;
+  gap: calc(24 * var(--q));
+}
+.ruLines {
+  flex: none;
+  width: calc(340 * var(--q));
+  height: calc(223 * var(--q));
+  background: url('/super-777/rules-lines.webp') center / contain no-repeat;
+}
+.ruKind {
+  display: flex;
+  flex-direction: column;
+  gap: calc(14 * var(--q));
+  font-size: calc(42 * var(--q));
+  color: #d9fff3;
+}
+.ruKind b {
+  font-weight: 400;
+}
+.ruPays {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(12 * var(--q)) calc(16 * var(--q));
+  margin-top: calc(26 * var(--q));
+}
+.payRow {
+  aspect-ratio: 1143 / 294;
+  background: center / contain no-repeat;
+}
+.pay7 {
+  background-image: url('/super-777/pay-7.webp');
+}
+.payBell {
+  background-image: url('/super-777/pay-bell.webp');
+}
+.payDiamond {
+  background-image: url('/super-777/pay-diamond.webp');
+}
+.payWatermelon {
+  background-image: url('/super-777/pay-watermelon.webp');
+}
+.payGrapes {
+  background-image: url('/super-777/pay-grapes.webp');
+}
+.payMango {
+  background-image: url('/super-777/pay-mango.webp');
+}
+.payCherries {
+  background-image: url('/super-777/pay-cherries.webp');
+}
+.payTwoCherries {
+  background-image: url('/super-777/pay-two-cherries.webp');
+}
+.ruNote {
+  margin: calc(26 * var(--q)) 0 0;
+  font-size: calc(26 * var(--q));
+  line-height: 1.4;
+  color: rgba(230, 255, 248, 0.88);
+}
+
+/* record */
+.rcHead,
+.rcRow {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  align-items: center;
+  text-align: center;
+}
+.rcHead {
+  padding-bottom: calc(10 * var(--q));
+  border-bottom: 1px solid rgba(140, 240, 210, 0.3);
+  font-size: calc(26 * var(--q));
+  font-weight: 700;
+  color: #8fe6cf;
+}
+.rcList {
+  flex: 1;
+  overflow-y: auto;
+}
+.rcRow {
+  padding: calc(14 * var(--q)) 0;
+  border-bottom: 1px solid rgba(140, 240, 210, 0.12);
+  font-size: calc(28 * var(--q));
+  font-variant-numeric: tabular-nums;
+}
+.rcWin {
+  color: #ffd84a;
+  font-weight: 800;
+}
+
+/* ranking */
+.tabs {
+  display: flex;
+  gap: calc(16 * var(--q));
+  margin-bottom: calc(14 * var(--q));
+}
+.tab {
+  flex: 1;
+  padding: calc(12 * var(--q)) 0;
+  border-radius: calc(16 * var(--q));
+  background: rgba(0, 40, 34, 0.55);
+  border: 1px solid rgba(140, 240, 210, 0.3);
+  font-size: calc(28 * var(--q));
+  font-weight: 700;
+  color: rgba(220, 255, 245, 0.7);
+}
+.tabOn {
+  background: linear-gradient(#2fc6a3, #138a72);
+  color: #fff;
+}
+.rkList {
+  flex: 1;
+  overflow-y: auto;
+}
+.rkRow {
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--q));
+  padding: calc(10 * var(--q)) calc(10 * var(--q));
+  border-bottom: 1px solid rgba(140, 240, 210, 0.12);
+  font-size: calc(28 * var(--q));
+}
+.rkRank {
+  flex: none;
+  width: calc(48 * var(--q));
+  height: calc(48 * var(--q));
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 40, 34, 0.6);
+  font-weight: 800;
+}
+.rk1 {
+  background: radial-gradient(circle at 35% 30%, #fff3a8, #f0b322 60%, #b06e00);
+  color: #5a2e00;
+}
+.rk2 {
+  background: radial-gradient(circle at 35% 30%, #ffffff, #c9d3dc 60%, #7d8a96);
+  color: #2d3640;
+}
+.rk3 {
+  background: radial-gradient(circle at 35% 30%, #ffd9b0, #d98a4a 60%, #8a4a1a);
+  color: #3e1d00;
+}
+.rkAvatar {
+  flex: none;
+  width: calc(64 * var(--q));
+  height: calc(64 * var(--q));
+  border-radius: 50%;
+  border: calc(3 * var(--q)) solid #ffe14d;
+  background: #0f5f55 url('/super-777/avatar.webp') center / cover no-repeat;
+}
+.rkName {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rkAmount {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--q));
+  font-weight: 800;
+  color: #ffd84a;
+  font-variant-numeric: tabular-nums;
+}
+.rkAmount i {
+  width: calc(32 * var(--q));
+  height: calc(32 * var(--q));
+  background: url('/super-777/coin.webp') center / contain no-repeat;
+}
+.rkMine {
+  margin-top: calc(10 * var(--q));
+  border: 1px solid rgba(255, 225, 77, 0.45);
+  border-radius: calc(16 * var(--q));
+  background: rgba(0, 40, 34, 0.55);
+}

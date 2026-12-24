@@ -1,0 +1,79 @@
+/*
+ * Splash (the pack's Splash.json, 912 × 1725): the casino scene covers the
+ * screen, the logo plate sits at y 397–690 and the loader (track 1452 × 52,
+ * fill 1440 × 40 inset 6/6 at 2×) at y 1378.
+ */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: #3b1466 url('/super-777/splash-bg.webp') center / cover no-repeat;
+  transition: opacity 0.42s ease;
+}
+.out {
+  opacity: 0;
+  pointer-events: none;
+}
+.logo {
+  position: absolute;
+  left: 50%;
+  top: 31%;
+  width: min(96vw, 620px);
+  aspect-ratio: 880 / 293;
+  translate: -50% -50%;
+  background: url('/super-777/logo-plate.webp') center / contain no-repeat;
+  filter: drop-shadow(0 8px 18px rgba(30, 0, 50, 0.6));
+  animation:
+    logoIn 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 0.1s backwards,
+    bob 2.8s ease-in-out 0.8s infinite;
+}
+@keyframes logoIn {
+  from {
+    opacity: 0;
+    scale: 0.5;
+  }
+}
+@keyframes bob {
+  50% {
+    translate: -50% calc(-50% - 6px);
+  }
+}
+.load {
+  position: absolute;
+  left: 50%;
+  bottom: max(17%, calc(env(safe-area-inset-bottom, 0px) + 56px));
+  width: min(84vw, 540px);
+  translate: -50% 0;
+}
+.track {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1452 / 52;
+  background: url('/super-777/loader-track.webp') center / 100% 100% no-repeat;
+}
+.fillArea {
+  position: absolute;
+  left: 0.41%;
+  top: 11.5%;
+  width: 99.18%;
+  height: 77%;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.fillArea span {
+  display: block;
+  height: 100%;
+  min-width: 3%;
+  border-radius: 99px;
+  background: url('/super-777/loader-fill.webp') left center / auto 100% no-repeat;
+  transition: width 0.25s ease-out;
+}
+.pct {
+  display: block;
+  margin-top: 10px;
+  text-align: center;
+  font: 700 clamp(12px, 3.4vw, 17px) / 1 -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(40, 0, 60, 0.8);
+}
