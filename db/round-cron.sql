@@ -183,6 +183,42 @@ AS $$
   );
 $$;
 
+-- Group options: an entry of meta.options may carry "covers": [option ids]
+-- (e.g. Speed Racing's ALL BIG covers its four big cars). It is a bet only:
+-- never drawn as a result, and it wins when the result is one it covers.
+-- Games without "covers" are unaffected (same array, same order).
+CREATE OR REPLACE FUNCTION public.draw_options(p_options jsonb)
+RETURNS jsonb
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT CASE
+    WHEN p_options IS NULL OR jsonb_typeof(p_options) <> 'array' THEN p_options
+    ELSE COALESCE(
+      (SELECT jsonb_agg(e.o ORDER BY e.i)
+         FROM jsonb_array_elements(p_options) WITH ORDINALITY AS e(o, i)
+        WHERE NOT (e.o ? 'covers')),
+      '[]'::jsonb)
+  END;
+$$;
+
+-- Does a bet on option p_bet win when the round result is p_outcome?
+CREATE OR REPLACE FUNCTION public.option_wins(p_options jsonb, p_bet text, p_outcome text)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+AS $$
+  SELECT p_bet = p_outcome OR EXISTS (
+    SELECT 1
+      FROM jsonb_array_elements(
+             CASE WHEN jsonb_typeof(p_options) = 'array' THEN p_options ELSE '[]'::jsonb END
+           ) o
+     WHERE o->>'id' = p_bet
+       AND jsonb_typeof(o->'covers') = 'array'
+       AND (o->'covers') ? p_outcome
+  );
+$$;
+
 -- European roulette: does number p_n (0–36) win bet option p_opt?
 -- Must match lib/euro-roulette-phaser/config.ts matchingCategories().
 CREATE OR REPLACE FUNCTION public.roulette_option_matches(p_n int, p_opt text)
@@ -218,7 +254,7 @@ AS $$
     AND CASE
           WHEN p_roulette THEN p_outcome ~ '^[0-9]+$'
                AND public.roulette_option_matches(p_outcome::int, b.bet_option)
-          ELSE b.bet_option = p_outcome
+          ELSE public.option_wins(p_options, b.bet_option, p_outcome)
         END;
 $$;
 
@@ -255,7 +291,7 @@ BEGIN
   IF p_roulette THEN
     v_natural := floor(random() * 37)::int::text;
   ELSE
-    v_natural := public.pick_weighted_option(p_options, p_rtp);
+    v_natural := public.pick_weighted_option(public.draw_options(p_options), p_rtp);
     IF v_natural IS NULL THEN RETURN NULL; END IF;
   END IF;
   IF p_tenant_id IS NULL THEN RETURN v_natural; END IF;
@@ -285,7 +321,7 @@ BEGIN
       END IF;
       IF v_best IS NULL OR v_pay < v_best_pay THEN v_best := v_try; v_best_pay := v_pay; END IF;
       v_try := CASE WHEN p_roulette THEN floor(random() * 37)::int::text
-                    ELSE public.pick_weighted_option(p_options, p_rtp) END;
+                    ELSE public.pick_weighted_option(public.draw_options(p_options), p_rtp) END;
     END LOOP;
     RETURN COALESCE(v_safe, v_best);
   ELSIF v_rtp_now < v_floor AND random() * 100 < COALESCE(v_steer, 70) THEN
@@ -295,7 +331,7 @@ BEGIN
       v_pay := public.round_outcome_payout(p_round_id, p_options, v_try, p_roulette);
       IF v_pay > v_stake * 0.5 THEN RETURN v_try; END IF;
       v_try := CASE WHEN p_roulette THEN floor(random() * 37)::int::text
-                    ELSE public.pick_weighted_option(p_options, p_rtp) END;
+                    ELSE public.pick_weighted_option(public.draw_options(p_options), p_rtp) END;
     END LOOP;
   END IF;
   RETURN v_natural;
@@ -436,8 +472,10 @@ BEGIN
         v_win := public.roulette_option_matches(winner::int, bet.bet_option);
         v_mult := public.option_multiplier(rnd.meta->'options', bet.bet_option);
       ELSE
-        v_win := bet.bet_option = winner;
-        v_mult := mult;
+        -- Group options (meta.options[].covers) also win on a covered result.
+        v_win := public.option_wins(rnd.meta->'options', bet.bet_option, winner);
+        v_mult := CASE WHEN bet.bet_option = winner THEN mult
+                       ELSE public.option_multiplier(rnd.meta->'options', bet.bet_option) END;
       END IF;
 
       IF v_win THEN

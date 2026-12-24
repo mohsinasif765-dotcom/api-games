@@ -1,0 +1,60 @@
+/*
+ * Splash: the pack's Splash_Clean scene (1024 × 1536) covers the screen,
+ * centred on its car; the loader (track 590 × 48 with the fill inset 6/6
+ * at 3×) sits under the platform.
+ */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  background: #0a0f3c;
+  transition: opacity 0.42s ease;
+}
+.out {
+  opacity: 0;
+  pointer-events: none;
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  background: url('/speed-racing/splash.webp') 50% 55% / cover no-repeat;
+  animation: sceneIn 0.8s ease-out backwards;
+}
+@keyframes sceneIn {
+  from {
+    opacity: 0;
+    scale: 1.06;
+  }
+}
+.load {
+  position: absolute;
+  left: 50%;
+  bottom: max(9%, calc(env(safe-area-inset-bottom, 0px) + 40px));
+  width: min(76vw, 460px);
+  translate: -50% 0;
+}
+.track {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 590 / 48;
+  background: url('/speed-racing/load-track.webp') center / 100% 100% no-repeat;
+  padding: 1.1% 1%;
+  box-sizing: border-box;
+}
+.track span {
+  display: block;
+  height: 100%;
+  min-width: 4%;
+  border-radius: 99px;
+  background: url('/speed-racing/load-fill.webp') left center / auto 100% no-repeat;
+  transition: width 0.25s ease-out;
+}
+.pct {
+  display: block;
+  margin-top: 10px;
+  text-align: center;
+  font: 700 clamp(12px, 3.4vw, 17px) / 1 -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 40, 0.9);
+}

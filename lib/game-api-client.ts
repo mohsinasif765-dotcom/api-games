@@ -393,6 +393,20 @@ export type RoundBetRow = {
 };
 
 /** Crash games: everyone who invested in a round (top 30) and who took out. */
+/** Live stakes of a round: everyone's per option (cached ~1 s) + this player's own. */
+export async function fetchRoundTotals(slug: string, roundId: string) {
+  return gameApiFetch<{
+    round_id: string;
+    total: number;
+    players: number;
+    options: Record<string, number>;
+    mine: Record<string, number>;
+  }>(
+    `/games/${encodeURIComponent(slug)}/round-totals?roundId=${encodeURIComponent(roundId)}`,
+    { timeoutMs: 5000 },
+  );
+}
+
 export async function fetchRoundBets(slug: string, roundId: string) {
   return gameApiFetch<{
     round_id: string;
